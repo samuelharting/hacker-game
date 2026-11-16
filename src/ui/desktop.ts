@@ -6,6 +6,7 @@ import { createForum } from './forum';
 import { createTrace } from './trace';
 import { createMap } from './map';
 import { createDebrief } from './debrief';
+import { createPcap } from './pcap';
 import { WindowManager, windowIds, windowMeta } from './windows';
 import { boot } from './boot';
 import { titleFor } from '../contract';
@@ -89,6 +90,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     forum: () => createForum(dispatch),
     trace: createTrace,
     map: createMap,
+    pcap: () => createPcap(dispatch),
     debrief: () => createDebrief(() => {
       if (manager.soloWindow) window.dispatchEvent(new Event('undercity:room'));
       else manager.minimize('debrief');
@@ -107,6 +109,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   let state: GameState | null = null;
   let frame = 0;
   let debriefKey: string | null = null;
+  let pcapKey: string | null | undefined;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   const keys = new Map<WindowId, string>();
   const selectors: Record<WindowId, (s: GameState) => unknown> = {
@@ -116,6 +119,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     trace: s => [Math.floor(s.trace * 10), s.traceRate, s.jobPhase, s.objectives],
     map: s => [s.map, s.terminal.length],
     debrief: s => [s.debrief, s.jobPhase],
+    pcap: s => s.pcap && [s.pcap.file, s.pcap.filter, s.pcap.selected, s.pcap.follow, s.pcap.opened],
   };
   function render(): void {
     frame = 0;
@@ -155,6 +159,11 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
       else manager.open('debrief');
     }
     debriefKey = nextDebrief;
+    // a capture was (re)opened: bring the viewer up. In the den the room handles it (slides to the CRT).
+    const opened = s.pcap ? `${s.pcap.file}#${s.pcap.opened ?? 0}` : null;
+    if (opened && opened !== pcapKey && pcapKey !== undefined && !manager.soloWindow && !desktop.classList.contains('view-den')) manager.open('pcap');
+    if (!s.pcap && pcapKey && !standalone) manager.minimize('pcap');
+    pcapKey = opened;
   }
   function updateClock(): void {
     const now = new Date();

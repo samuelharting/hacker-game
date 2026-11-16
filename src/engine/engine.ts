@@ -6,6 +6,9 @@ import { newGig, caesar } from './gigs';
 import { neonGymHosts, relayFs, type Host } from './world';
 import { runPipeline, tokenize, SHELL_COMMANDS, type ShellCtx, type VFS } from './shell';
 import { parseScanArgs, scanReport } from './scanner';
+import { filterPackets, followStream } from './pcap';
+import { neonGuestCapture, pcapNode } from './captures';
+import { resolve, type Packet } from './shell';
 
 /** Verbs the real-model ghost may run. Every pipe stage is checked. No reset/buy/tv/cleanup/accuse. */
 export const AI_VERBS = [...SHELL_COMMANDS, 'scan', 'nmap', 'connect', 'login', 'disconnect', 'logs', 'status'];
@@ -31,6 +34,7 @@ export interface Internal {
   scanned: boolean;
   scannedSignage: boolean;
   readNotes: boolean;
+  sniffed: boolean; // got creds from a capture
   foundOnsite: boolean;
   usedCrack: boolean;
   touchedCam: boolean;
@@ -114,6 +118,7 @@ function freshState(): GameState {
     gig: null,
     gigsSolved: 0,
     event: null,
+    pcap: null,
     ai: { mode: 'sim', configured: null, model: 'deepseek/deepseek-chat', tokens: 0, requests: 0, cap: 30, pending: false },
   };
 }
@@ -126,6 +131,7 @@ function freshInternal(): Internal {
     scanned: false,
     scannedSignage: false,
     readNotes: false,
+    sniffed: false,
     foundOnsite: false,
     usedCrack: false,
     touchedCam: false,
@@ -244,6 +250,10 @@ export function createEngine(): Engine & { _internal(): Internal } {
     out(`[contract accepted] ${post.title}`, 'ok');
     out("you're on NeonGuest from the parking lot. gateway is 10.0.7.1. start with `scan`.", 'sys');
     say({ from: 'model', text: "nice, easy money. first thing: we need to see what's on their network. ask me to scan, or type `scan`." });
+    if (id === JOB_ID) {
+      w.relay['/home/n0body/captures/neonguest-lot.pcap'] = pcapNode(neonGuestCapture());
+      out('your relay has been sniffing NeonGuest since you parked: ~/captures/neonguest-lot.pcap  (try `pcap read captures/neonguest-lot.pcap`)', 'sys');
+    }
     syncMap();
   }
 
@@ -303,14 +313,18 @@ export function createEngine(): Engine & { _internal(): Internal } {
     });
     items.push({
       topic: 'Credentials',
-      whatHappened: w.foundOnsite
+      whatHappened: w.sniffed && !w.foundOnsite
+        ? 'you sniffed the signage login out of plain-text HTTP on the guest wifi.'
+        : w.foundOnsite
         ? 'you walked into the gym and read the signage login off a sticky note on the front desk monitor.'
         : w.readNotes
         ? 'you found the signage login in a plain-text notes file on an open share.'
         : w.usedCrack
           ? 'you brute-forced the login. it worked, but it was loud.'
           : 'you never got valid credentials.',
-      realWorld: w.foundOnsite
+      realWorld: w.sniffed && !w.foundOnsite
+        ? 'admin panels should only speak HTTPS, and guest wifi should never see staff traffic at all.'
+        : w.foundOnsite
         ? 'physical security counts: no passwords on sticky notes, screens facing away from the public, staff trained to notice lingering visitors.'
         : 'never store passwords in shared text files; use a password manager and lock down file shares.',
       good: w.readNotes && !w.usedCrack,
@@ -434,6 +448,9 @@ export function createEngine(): Engine & { _internal(): Internal } {
       case 'status':
         out(`job: ${s.activeJobId ?? 'none'}  phase: ${s.jobPhase}  trace: ${Math.round(s.trace)}%`);
         return;
+      case 'wireshark':
+      case 'sharkfin':
+        return arg ? shell(`pcap read ${arg}`) : out(s.pcap ? 'viewer already open. `pcap filter <expr>`, `pcap follow <n>`, `pcap close`.' : 'usage: wireshark <file.pcap>', s.pcap ? 'sys' : 'err');
       case 'scan':
       case 'nmap':
         return doScan(rest);
@@ -573,9 +590,61 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
   function shell(line: string) {
     const ctx = shellCtx();
     if (!ctx) return out('permission denied. log in first.', 'err');
+    const st = tokenize(line);
+    // viewer-only subcommands: work on whatever capture the viewer has open
+    if (st.length === 1 && st[0][0] === 'pcap' && (st[0][1] === 'filter' || (st[0][1] === 'follow' && st[0].length === 3) || st[0][1] === 'close')) return viewerCmd(st[0].slice(1));
     const r = runPipeline(line, ctx);
     w.cwd[w.connected ? w.connected.id : 'relay'] = ctx.cwd;
     if (r.out) out(r.out, r.ok ? 'out' : 'err');
+    if (r.ok && st.length === 1 && st[0][0] === 'pcap' && (st[0][1] === 'read' || st[0][1] === 'follow') && st[0][2]) {
+      const path = resolve(ctx.cwd, st[0][2]);
+      const node = ctx.fs[path];
+      if (node?.packets) {
+        openViewer(path, node.packets);
+        if (st[0][1] === 'follow') viewerOp('follow', parseInt(st[0][3] ?? '', 10));
+      }
+    }
+  }
+
+  function openViewer(path: string, packets: Packet[]) {
+    if (s.pcap?.file !== path) s.pcap = { file: path, host: w.connected?.name ?? 'relay', packets, filter: '', selected: null, follow: null };
+    s.pcap = { ...s.pcap!, opened: (s.pcap!.opened ?? 0) + 1 };
+    out(`[sharkfin] opened ${path.split('/').pop()} (${packets.length} packets) in the packet viewer.`, 'sys');
+  }
+  function viewerCmd(args: string[]) {
+    if (!s.pcap) return out('pcap: no capture open in the viewer. `pcap read <file>` first.', 'err');
+    const [sub, ...rest] = args;
+    if (sub === 'filter') {
+      const expr = rest.join(' ');
+      const r = filterPackets(s.pcap.packets, expr);
+      if (r.error) return out(`pcap filter: ${r.error}`, 'err');
+      viewerOp('filter', expr);
+      return out(`display filter "${expr || '(none)'}": ${r.packets.length} of ${s.pcap.packets.length} packets`, 'out');
+    }
+    if (sub === 'follow') {
+      const n = parseInt(rest[0], 10);
+      if (Number.isNaN(n)) return out('usage: pcap follow <stream>', 'err');
+      viewerOp('follow', n);
+      return out(followStream(s.pcap.packets, n).map((m) => `${m.from === 'client' ? '>>' : '<<'} ${m.text}`).join('\n') || `no payload in stream ${n}`);
+    }
+    viewerOp('close', null);
+  }
+  /** Viewer state changes (from the terminal, ghost or the viewer window itself). */
+  function viewerOp(op: 'filter' | 'select' | 'follow' | 'close', value: string | number | null | undefined) {
+    if (!s.pcap) return;
+    if (op === 'close') { s.pcap = null; return; }
+    if (op === 'filter') s.pcap = { ...s.pcap, filter: String(value ?? ''), follow: null };
+    if (op === 'select') s.pcap = { ...s.pcap, selected: typeof value === 'number' ? value : null };
+    if (op === 'follow') s.pcap = { ...s.pcap, follow: typeof value === 'number' && !Number.isNaN(value) ? value : null };
+    // what the player looked at: a packet with a password in it counts as finding the creds
+    const pk = s.pcap.packets;
+    const seen = op === 'select' ? pk.filter((p) => p.n === s.pcap!.selected) : op === 'follow' && s.pcap.follow !== null ? pk.filter((p) => p.stream === s.pcap!.follow) : [];
+    if (s.activeJobId === JOB_ID && seen.some((p) => /pass=Pump1tUp/.test(p.payload ?? ''))) {
+      if (!w.readNotes) out('you spot it in plain text: user=signage pass=Pump1tUp! (urlencoded %21 = !)', 'ok');
+      w.readNotes = true;
+      w.sniffed = true;
+      s.flags = { ...s.flags, foundCreds: true };
+    }
   }
 
   /** ghost as copilot: toolkit triage on the box you're on. Returns null if it's not a toolkit ask. */
@@ -838,6 +907,9 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         if (s.chat.at(-1)?.from !== 'you' || s.chat.at(-1)?.text !== a.input) say({ from: 'you', text: a.input });
         say({ from: 'sys', text: `real model unavailable (${a.reason}). simulated ghost is answering.` });
         simGhost(a.input);
+        break;
+      case 'pcap':
+        viewerOp(a.op, a.value);
         break;
       case 'setGhostMode':
         s.ai = { ...s.ai, mode: a.mode };

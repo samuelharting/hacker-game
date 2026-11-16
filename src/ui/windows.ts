@@ -1,7 +1,7 @@
 import type { WindowId } from '../contract';
 import { button, el, icon, iconButton } from './dom';
 
-export const windowIds: WindowId[] = ['terminal', 'ai', 'forum', 'map', 'trace', 'debrief'];
+export const windowIds: WindowId[] = ['terminal', 'ai', 'forum', 'map', 'trace', 'debrief', 'pcap'];
 export const windowMeta: Record<WindowId, { title: string; short: string; subtitle: string }> = {
   terminal: { title: 'terminal', short: 'terminal', subtitle: 'guest@undercity: ~' },
   ai: { title: 'ghost', short: 'ghost', subtitle: 'sidekick / private channel' },
@@ -9,6 +9,7 @@ export const windowMeta: Record<WindowId, { title: string; short: string; subtit
   trace: { title: 'signal monitor', short: 'trace', subtitle: 'passive telemetry' },
   map: { title: 'network map', short: 'network', subtitle: 'discovered nodes' },
   debrief: { title: 'debrief', short: 'debrief', subtitle: 'after-action report' },
+  pcap: { title: 'sharkfin', short: 'sharkfin', subtitle: 'packet capture viewer' },
 };
 
 interface Geometry { x: number; y: number; width: number; height: number }
@@ -84,6 +85,7 @@ export class WindowManager {
       map: { x: forum + gap, y: top + gap, width: map, height: h - top - gap },
       trace: { x: forum + map + gap * 2, y: top + gap, width: w - forum - map - gap * 2, height: h - top - gap },
       debrief: { x: Math.max(0, (w - 760) / 2), y: Math.max(0, (h - 720) / 2), width: Math.min(w, 760), height: Math.min(h, 720) },
+      pcap: { x: Math.round(w * 0.08), y: Math.round(h * 0.04), width: Math.round(w * 0.84), height: Math.round(h * 0.9) },
     };
     return defaults[id];
   }
@@ -135,7 +137,7 @@ export class WindowManager {
     const saved = this.stored?.[id];
     const valid = saved && ['x', 'y', 'width', 'height'].every(key => typeof saved[key as keyof Geometry] === 'number' && Number.isFinite(saved[key as keyof Geometry]));
     const geometry = valid ? { x: saved.x * this.area.clientWidth, y: saved.y * this.area.clientHeight, width: saved.width * this.area.clientWidth, height: saved.height * this.area.clientHeight } : this.initial(id);
-    const win: ManagedWindow = { node, dock, dockState, geometry, minimized: id === 'debrief' && !this.standalone, popped: false, maximized: false, onShow };
+    const win: ManagedWindow = { node, dock, dockState, geometry, minimized: (id === 'debrief' || id === 'pcap') && !this.standalone, popped: false, maximized: false, onShow };
     this.windows.set(id, win);
     this.area.append(node);
     this.place(win);
@@ -204,7 +206,7 @@ export class WindowManager {
   /** Tile every open window into the default grid. */
   arrange(): void {
     for (const [id, win] of this.windows) {
-      if (id === 'debrief') continue;
+      if (id === 'debrief' || id === 'pcap') continue;
       win.maximized = false;
       win.node.classList.remove('maximized');
       if (!win.popped) win.minimized = false;

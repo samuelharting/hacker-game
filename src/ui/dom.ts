@@ -19,6 +19,7 @@ const paths = {
   trace: 'M3 12h4l3-8 4 16 3-8h4',
   map: 'M6 6h.01M18 6h.01M12 18h.01M7 7l4 9m6-9-4 9M8 6h8M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
   debrief: 'M8 3h8v3h4v15H4V6h4m0-3v5h8V3M8 12l2 2 5-4m-7 8h8',
+  pcap: 'M3 18h18M5 18c4-1 6-6 7-13 2 6 4 11 8 13M3 21h4m4 0h4m4 0h2',
   popout: 'M14 3h7v7m0-7L11 13M10 4H4v16h16v-6',
   minus: 'M5 12h14',
   arrow: 'M4 12h16m-6-6 6 6-6 6',

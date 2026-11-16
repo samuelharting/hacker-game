@@ -1,7 +1,7 @@
 // Shared contract between the engine (src/engine/*) and the UI (src/ui/*).
 // Everything in this game is fictional and simulated. No real networks.
 
-export type WindowId = 'terminal' | 'ai' | 'forum' | 'trace' | 'map' | 'debrief';
+export type WindowId = 'terminal' | 'ai' | 'forum' | 'trace' | 'map' | 'debrief' | 'pcap';
 
 export interface TermLine {
   text: string;
@@ -69,6 +69,18 @@ export interface GameState {
   gigsSolved: number;
   event: string | null; // current random event banner text
   ai: AiInfo; // simulated vs real-model ghost + usage counter
+  pcap: PcapView | null; // packet viewer ("sharkfin") state, synced to pop-outs and the den CRT
+}
+
+export interface PcapPacket { n: number; time: string; src: string; dst: string; proto: string; info: string; stream: number; payload?: string; sport?: number; dport?: number; transport?: 'TCP' | 'UDP' }
+export interface PcapView {
+  file: string;
+  host: string; // box the capture lives on
+  packets: PcapPacket[];
+  filter: string;
+  selected: number | null; // frame number
+  follow: number | null; // stream index being followed
+  opened?: number; // bumps every time a capture is (re)opened, so the UI can bring the window up
 }
 
 export interface AiInfo {
@@ -124,6 +136,7 @@ export type Action =
   | { type: 'onsite'; event: 'start' | 'foundNote' | 'busted' | 'leave' }
   | { type: 'buy'; id: string }
   | { type: 'setGhostMode'; mode: 'sim' | 'real' }
+  | { type: 'pcap'; op: 'filter' | 'select' | 'follow' | 'close'; value?: string | number | null }
   | { type: 'aiInfo'; configured: boolean; model?: string; cap?: number }
   | { type: 'chatUser'; input: string } // real-AI path: log the player's message, answer arrives later
   | { type: 'ghostAI'; say: string; why: string; commands: string[]; tokens: number; model?: string }

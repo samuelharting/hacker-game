@@ -2,7 +2,7 @@
 // in-memory game files, tables and captures handed in through ShellCtx.
 // It is a text-processing toy (grep/sort/uniq/base64/sql-lite...), not a network tool.
 
-export interface Packet { n: number; time: string; src: string; dst: string; proto: string; info: string; stream: number; payload?: string }
+export interface Packet { n: number; time: string; src: string; dst: string; proto: string; info: string; stream: number; payload?: string; sport?: number; dport?: number; transport?: "TCP" | "UDP" }
 export interface VNode {
   content: string;
   perms?: string; // e.g. -rw-r--r--

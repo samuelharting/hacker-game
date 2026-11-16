@@ -4,6 +4,7 @@
 // it sometimes uses a slightly wrong flag, so the player has to verify.
 import type { Row, ShellResult, VFS } from './shell';
 import { hashGuess } from './shell';
+import { filterPackets } from './pcap';
 
 export interface CopilotCtx {
   fs: VFS;
@@ -63,6 +64,33 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
   if (has(t, 'capture', 'pcap', 'packets', 'traffic')) {
     const cap = Object.keys(c.fs).find((k) => c.fs[k].kind === 'pcap' && (!file || k === file)) ?? Object.keys(c.fs).find((k) => c.fs[k].kind === 'pcap');
     if (!cap) return { text: 'no capture files on this box.', run: [`find / -name '*.pcap'`], why: 'looking for capture files first.' };
+    const rel = cap.startsWith(`${c.cwd}/`) ? cap.slice(c.cwd.length + 1) : cap;
+    if (has(t, 'cred', 'pass', 'login', 'secret', 'key', 'token')) {
+      const pk = c.fs[cap].packets ?? [];
+      const good = 'frame contains "pass"';
+      const bad = 'tcp.port == 80'; // the slip: assumes web = port 80, misses the admin panel on 8080
+      const hits = filterPackets(pk, good).packets;
+      const stream = hits.find((p) => p.stream >= 0)?.stream;
+      const fix = [`pcap read ${rel}`, `pcap filter ${good}`, ...(stream !== undefined ? [`pcap follow ${stream}`] : [])];
+      if (c.sloppy) {
+        const badHits = filterPackets(pk, bad).packets.filter((p) => /pass/i.test(p.payload ?? ''));
+        return {
+          text: badHits.length ? 'found a password in the web traffic.' : `filtered to web traffic. ${filterPackets(pk, bad).packets.length} packets, no creds in there. capture looks clean.`,
+          run: [`pcap read ${rel}`, `pcap filter ${bad}`],
+          why: 'creds usually ride on plain HTTP, so i filtered to web traffic.',
+          explain: 'a display filter only shows what you asked for. a narrow filter can hide the one packet that matters.',
+          slipped: true,
+          fix,
+          fixText: stream !== undefined ? `my filter was too narrow: port 80 only, and the admin panel talks on 8080. searching the payloads instead: stream ${stream} has it in plain text.` : 'searched every payload for "pass" this time. nothing.',
+        };
+      }
+      return {
+        text: stream !== undefined ? `stream ${stream} has a login in plain text. following it.` : 'searched every payload for "pass". nothing in this capture.',
+        run: fix,
+        why: 'search every payload for "pass", then follow the stream that has it.',
+        explain: 'anything sent over plain HTTP is readable by anyone on the same network. that is the whole case for TLS everywhere.',
+      };
+    }
     return { text: `opened ${cap.split('/').pop()}. look at the protocols and streams, then follow the one that matters.`, run: [`pcap read ${cap}`], why: 'read the packet list before following any stream.', explain: 'unencrypted protocols put everything on the wire in plain text. that is why everything should be TLS.' };
   }
   if (has(t, 'strings', 'binary', 'firmware')) {

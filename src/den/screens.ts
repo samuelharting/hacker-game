@@ -37,7 +37,7 @@ export class Screen {
     ctx.fillRect(0, 0, w, h);
     if (this.id === 'terminal') drawTerminal(ctx, w, h, s, t);
     else if (this.id === 'ai') drawChat(ctx, w, h, s);
-    else if (this.id === 'forum') drawBoard(ctx, w, h, s, t);
+    else if (this.id === 'forum') (s.pcap ? drawShark(ctx, w, h, s, t) : drawBoard(ctx, w, h, s, t));
     else drawLaptop(ctx, w, h, s, t);
     // scanlines + slight vignette
     ctx.globalAlpha = 0.16;
@@ -66,7 +66,7 @@ export class Screen {
   }
 }
 
-const HEADER_COLORS: Record<string, string> = { TERMINAL: '#9fc27f', GHOST: '#7fa3dc', CONTRACTS: '#d4ad4a', 'NET MAP': '#6cc0b4', MAP: '#6cc0b4', TRACE: '#d46a58', DEBRIEF: '#b294d6' };
+const HEADER_COLORS: Record<string, string> = { TERMINAL: '#9fc27f', GHOST: '#7fa3dc', CONTRACTS: '#d4ad4a', 'NET MAP': '#6cc0b4', MAP: '#6cc0b4', TRACE: '#d46a58', DEBRIEF: '#b294d6', SHARKFIN: '#f08aa8' };
 function header(ctx: CanvasRenderingContext2D, w: number, label: string, right = '') {
   ctx.fillStyle = HEADER_COLORS[label] ?? BONE;
   ctx.fillRect(0, 0, w, 34);
@@ -270,5 +270,48 @@ function drawLaptop(ctx: CanvasRenderingContext2D, w: number, h: number, s: Game
     ctx.fill();
     ctx.fillStyle = '#a9a596';
     ctx.fillText(n.label.split(' ')[0], p[0] + 12, p[1] + 5);
+  }
+}
+
+// packet viewer on the right CRT: dense colored rows like the real tool, plus the trace strip
+function drawShark(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState, t: number) {
+  const v = s.pcap!;
+  ctx.fillStyle = '#0d0b10';
+  ctx.fillRect(0, 0, w, h);
+  header(ctx, w, 'SHARKFIN', `${v.packets.length} pkts`);
+  ctx.fillStyle = v.filter ? '#163a22' : '#1a1820';
+  ctx.fillRect(10, 42, w - 20, 26);
+  ctx.font = `17px ${FONT}`;
+  ctx.fillStyle = v.filter ? '#9be3a9' : '#6f6a78';
+  ctx.fillText(v.filter ? v.filter : 'Apply a display filter ...', 18, 61);
+  const colors: Record<string, [string, string]> = { HTTP: ['#1d3526', '#b7f0c0'], TLS: ['#24233a', '#c9c3f0'], DNS: ['#1b2c42', '#a9d4ff'], ARP: ['#37321c', '#f0e2a2'], TCP: ['#2a2238', '#d8c9ff'], UDP: ['#1b2c42', '#a9d4ff'] };
+  const rows = v.packets.slice(0, 13);
+  ctx.font = `15px ${FONT}`;
+  rows.forEach((p, i) => {
+    const y = 76 + i * 22;
+    const [bg, fg] = colors[p.proto.toUpperCase()] ?? colors.TCP;
+    ctx.fillStyle = p.n === v.selected ? '#f08aa8' : bg;
+    ctx.fillRect(10, y, w - 20, 21);
+    ctx.fillStyle = p.n === v.selected ? '#140d12' : fg;
+    const line = `${String(p.n).padStart(3)} ${p.src.padEnd(13).slice(0, 13)} ${p.dst.padEnd(13).slice(0, 13)} ${p.proto.padEnd(5)} ${p.info}`;
+    ctx.fillText(line.slice(0, 62), 16, y + 16);
+  });
+  // fake hex block
+  ctx.fillStyle = '#6f6a78';
+  ctx.font = `14px ${FONT}`;
+  for (let r = 0; r < 3; r++) {
+    let hx = '';
+    for (let c = 0; c < 16; c++) hx += ((r * 16 + c + Math.floor(t * 2)) * 37 % 256).toString(16).padStart(2, '0') + ' ';
+    ctx.fillText(`${(r * 16).toString(16).padStart(4, '0')}  ${hx}`, 16, h - 104 + r * 16);
+  }
+  const ty = h - 52;
+  ctx.font = `30px ${PIXEL}`;
+  ctx.fillStyle = s.trace > 70 ? RED : s.trace > 40 ? AMBER : BONE;
+  ctx.fillText(`TRACE ${String(Math.floor(s.trace)).padStart(2, '0')}%`, 16, ty + 20);
+  const segs = 24;
+  const filled = Math.round((s.trace / 100) * segs);
+  for (let i = 0; i < segs; i++) {
+    ctx.fillStyle = i < filled ? (s.trace > 70 ? RED : s.trace > 40 ? AMBER : SAGE) : '#1a2130';
+    ctx.fillRect(16 + i * ((w - 32) / segs), ty + 28, (w - 32) / segs - 4, 14);
   }
 }
