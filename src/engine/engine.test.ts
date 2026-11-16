@@ -56,4 +56,22 @@ describe('neon gym job', () => {
     expect(e.getState().jobPhase).toBe('burned');
     expect(e.getState().debrief).not.toBeNull();
   });
+
+  it('on-site route: finding the sticky note unlocks the signage login', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    e.dispatch({ type: 'onsite', event: 'start' });
+    e.dispatch({ type: 'onsite', event: 'foundNote' });
+    e.dispatch({ type: 'onsite', event: 'leave' });
+    expect(e.getState().flags.foundCreds).toBe(true);
+    chat(e, 'log into the signage box');
+    term(e, 'scan');
+    chat(e, 'log into the signage box');
+    term(e, 'tv set "on site"');
+    term(e, 'cleanup');
+    term(e, 'disconnect');
+    const s = e.getState();
+    expect(s.jobPhase).toBe('paid');
+    expect(s.debrief?.find((d) => d.topic === 'Credentials')?.whatHappened).toContain('sticky note');
+  });
 });

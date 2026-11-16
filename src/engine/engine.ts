@@ -15,6 +15,7 @@ export interface Internal {
   scanned: boolean;
   scannedSignage: boolean;
   readNotes: boolean;
+  foundOnsite: boolean;
   usedCrack: boolean;
   touchedCam: boolean;
   trustedFakePass: boolean;
@@ -91,6 +92,7 @@ function freshInternal(): Internal {
     scanned: false,
     scannedSignage: false,
     readNotes: false,
+    foundOnsite: false,
     usedCrack: false,
     touchedCam: false,
     trustedFakePass: false,
@@ -223,12 +225,16 @@ export function createEngine(): Engine & { _internal(): Internal } {
     });
     items.push({
       topic: 'Credentials',
-      whatHappened: w.readNotes
+      whatHappened: w.foundOnsite
+        ? 'you walked into the gym and read the signage login off a sticky note on the front desk monitor.'
+        : w.readNotes
         ? 'you found the signage login in a plain-text notes file on an open share.'
         : w.usedCrack
           ? 'you brute-forced the login. it worked, but it was loud.'
           : 'you never got valid credentials.',
-      realWorld: 'never store passwords in shared text files; use a password manager and lock down file shares.',
+      realWorld: w.foundOnsite
+        ? 'physical security counts: no passwords on sticky notes, screens facing away from the public, staff trained to notice lingering visitors.'
+        : 'never store passwords in shared text files; use a password manager and lock down file shares.',
       good: w.readNotes && !w.usedCrack,
     });
     if (w.usedCrack)
@@ -509,6 +515,30 @@ export function createEngine(): Engine & { _internal(): Internal } {
     syncMap();
   }
 
+  // ---- on-site segment (first-person walk through the fictional gym) ----
+  function onsite(event: 'start' | 'foundNote' | 'busted' | 'leave') {
+    if (!s.activeJobId || s.jobPhase === 'burned' || s.jobPhase === 'paid') return;
+    if (event === 'start') {
+      s.flags = { ...s.flags, onsite: true };
+      out('[on site] you lock the car and walk into neon gym like you belong there.', 'sys');
+    } else if (event === 'foundNote') {
+      if (w.readNotes) return;
+      w.readNotes = true;
+      w.foundOnsite = true;
+      s.flags = { ...s.flags, foundCreds: true };
+      out('[on site] sticky note on the front desk monitor:\n    signage-ctl   user: signage   pass: Pump1tUp!', 'ok');
+      say({ from: 'model', text: "a password on a sticky note. classic. get back to the car and we'll use it on signage-ctl." });
+    } else if (event === 'busted') {
+      addTrace(20);
+      s.flags = { ...s.flags, onsiteBusted: true };
+      out('[on site] the front desk guy asked if you were a member. you left. he will remember your face. (trace +20)', 'err');
+      say({ from: 'model', text: "you lingered. people notice people. work from the car now." });
+    } else if (event === 'leave') {
+      s.flags = { ...s.flags, onsite: false };
+      out('[on site] back in the car. guest wifi still up.', 'sys');
+    }
+  }
+
   // ---- dispatch ------------------------------------------------------
   function dispatch(a: Action) {
     switch (a.type) {
@@ -526,6 +556,9 @@ export function createEngine(): Engine & { _internal(): Internal } {
       }
       case 'takeJob':
         takeJob(a.id);
+        break;
+      case 'onsite':
+        onsite(a.event);
         break;
       case 'tick': {
         if (webcamTimer > 0) {

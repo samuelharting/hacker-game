@@ -1,0 +1,602 @@
+// First-person hacker den: the main view. You sit at a desk with CRT monitors
+// that mirror the game windows; click one to zoom in and use it for real.
+import * as THREE from 'three';
+import type { Action, GameState, WindowId } from '../contract';
+import { Baker, canvasTexture, makeRenderer } from '../three/build';
+import { Screen, type ScreenId } from './screens';
+import { createGym, type Gym } from './gym';
+
+export interface DenHost {
+  /** Show one real window full-size over the room. Returns false if it's popped out. */
+  focus(id: WindowId): boolean;
+  /** Back to the room view (desktop hidden). */
+  room(): void;
+  /** Full 2D desktop (multi-window, pop-outs). */
+  desktop(): void;
+  dispatch(a: Action): void;
+}
+
+export interface Den {
+  state(s: GameState): void;
+  destroy(): void;
+}
+
+type Mode = 'room' | 'zoom-in' | 'focus' | 'zoom-out' | 'desktop' | 'gym';
+
+const SEAT = new THREE.Vector3(0, 1.22, 0.86);
+const BASE_PITCH = -0.2;
+
+export function createDen(root: HTMLElement, host: DenHost): Den | null {
+  const renderer = makeRenderer();
+  if (!renderer) return null;
+  const layer = document.createElement('div');
+  layer.className = 'den-layer';
+  layer.append(renderer.domElement);
+  renderer.domElement.className = 'den-canvas';
+  const hud = document.createElement('div');
+  hud.className = 'den-hud';
+  hud.innerHTML = `
+    <div class="den-hint"><span>click a screen to use it</span><span><kbd>tab</kbd> desktop</span><span class="den-onsite" hidden><kbd>g</kbd> go on site</span></div>
+    <div class="den-tip" hidden></div>
+    <div class="den-fade"></div>
+    <div class="den-title" hidden></div>`;
+  layer.append(hud);
+  root.append(layer);
+  const tipEl = hud.querySelector<HTMLElement>('.den-tip')!;
+  const onsiteEl = hud.querySelector<HTMLElement>('.den-onsite')!;
+  const fadeEl = hud.querySelector<HTMLElement>('.den-fade')!;
+  const titleEl = hud.querySelector<HTMLElement>('.den-title')!;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#06080c');
+  scene.fog = new THREE.Fog('#06080c', 3.5, 9);
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.02, 40);
+  camera.position.copy(SEAT);
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  // ---------------- room (one baked mesh) ----------------
+  const B = new Baker();
+  const W = 3.2;
+  const D = 2.8; // z from -1.0 to 1.8
+  const Hh = 2.6;
+  const zc = 0.4;
+  B.box([W, 0.05, D], [0, -0.025, zc], '#1b1d22'); // floor
+  B.box([W, 0.05, D], [0, Hh, zc], '#16181d'); // ceiling
+  B.box([W, Hh, 0.05], [0, Hh / 2, -1.0], '#262a33'); // back wall
+  B.box([W, Hh, 0.05], [0, Hh / 2, 1.8], '#22252d'); // wall behind you
+  // left wall with a window opening (x=-1.6, window z -0.55..0.75, y 0.95..2.05)
+  const LW = '#232730';
+  B.box([0.05, 0.95, D], [-1.6, 0.475, zc], LW);
+  B.box([0.05, Hh - 2.05, D], [-1.6, (Hh + 2.05) / 2, zc], LW);
+  B.box([0.05, 1.1, 0.45], [-1.6, 1.5, -0.775], LW);
+  B.box([0.05, 1.1, 1.05], [-1.6, 1.5, 1.275], LW);
+  // window frame + sill
+  B.box([0.08, 0.05, 1.36], [-1.58, 0.95, 0.1], '#3a3e47');
+  B.box([0.2, 0.04, 1.4], [-1.52, 0.93, 0.1], '#3a3e47');
+  B.box([0.08, 0.05, 1.36], [-1.58, 2.05, 0.1], '#3a3e47');
+  B.box([0.08, 1.1, 0.04], [-1.58, 1.5, -0.56], '#3a3e47');
+  B.box([0.08, 1.1, 0.04], [-1.58, 1.5, 0.76], '#3a3e47');
+  B.box([0.08, 1.1, 0.03], [-1.58, 1.5, 0.1], '#3a3e47');
+  // blinds: slats with gaps, slightly tilted
+  for (let i = 0; i < 13; i++) B.box([0.012, 0.035, 1.3], [-1.54, 1.0 + i * 0.08, 0.1], '#8d8778', [0, 0, 0.5]);
+  B.box([0.06, 0.05, 1.36], [-1.54, 2.03, 0.1], '#6d685c');
+  // right wall
+  B.box([0.05, Hh, D], [1.6, Hh / 2, zc], '#20232b');
+  // shelf + junk on right wall
+  B.box([0.25, 0.03, 1.0], [1.47, 1.6, -0.4], '#4a3f35');
+  for (let i = 0; i < 6; i++) B.box([0.16, 0.22 + (i % 3) * 0.03, 0.04], [1.47, 1.73, -0.8 + i * 0.07], ['#3d4656', '#5a3a32', '#46503a'][i % 3]);
+  B.box([0.12, 0.12, 0.12], [1.47, 1.68, -0.1], '#2c2f36');
+  // desk
+  const DESK = '#3b3229';
+  B.box([2.3, 0.05, 0.85], [0, 0.735, -0.55], DESK);
+  for (const x of [-1.08, 1.08]) for (const z of [-0.92, -0.18]) B.box([0.05, 0.71, 0.05], [x, 0.355, z], '#2a241e');
+  B.box([0.5, 0.55, 0.7], [0.82, 0.38, -0.55], '#2f2822'); // drawer unit
+  // CRT bodies: center big, left + right smaller, angled toward the seat
+  const CRT = '#6e6a5d';
+  const crt = (x: number, y: number, z: number, ry: number, s: number) => {
+    const ox = Math.sin(ry);
+    const oz = Math.cos(ry);
+    // shell (deep box behind the face) + face bezel
+    B.box([0.62 * s, 0.5 * s, 0.46 * s], [x - ox * 0.24 * s, y, z - oz * 0.24 * s], CRT, [0, ry, 0]);
+    B.box([0.5 * s, 0.4 * s, 0.2 * s], [x - ox * 0.55 * s, y + 0.01, z - oz * 0.55 * s], '#5f5b50', [0, ry, 0]);
+    // stand
+    B.box([0.3 * s, 0.05 * s, 0.3 * s], [x - ox * 0.25 * s, 0.785, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
+    B.box([0.14 * s, (y - 0.25 * s - 0.8), 0.14 * s], [x - ox * 0.25 * s, (y - 0.25 * s + 0.8) / 2, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
+    // power LED
+    B.box([0.02, 0.02, 0.01], [x + Math.cos(ry) * 0.25 * s, y - 0.22 * s, z - Math.sin(ry) * 0.25 * s + 0.002], '#5d7a4c', [0, ry, 0]);
+  };
+  const monitors: { id: ScreenId; pos: THREE.Vector3; ry: number; s: number }[] = [
+    { id: 'terminal', pos: new THREE.Vector3(0, 1.1, -0.42), ry: 0, s: 1.15 },
+    { id: 'ai', pos: new THREE.Vector3(-0.74, 1.04, -0.4), ry: 0.42, s: 0.95 },
+    { id: 'forum', pos: new THREE.Vector3(0.74, 1.04, -0.4), ry: -0.42, s: 0.95 },
+  ];
+  for (const m of monitors) crt(m.pos.x, m.pos.y, m.pos.z, m.ry, m.s);
+  // webcam on top of the center CRT
+  B.box([0.09, 0.05, 0.05], [0, 1.42, -0.46], '#1a1b1f');
+  // keyboard + mouse
+  B.box([0.46, 0.025, 0.16], [0, 0.77, -0.16], '#7a7566', [-0.05, 0, 0]);
+  for (let r = 0; r < 4; r++) B.box([0.42, 0.012, 0.025], [0, 0.787, -0.215 + r * 0.035], '#5c584c');
+  B.box([0.06, 0.025, 0.1], [0.34, 0.77, -0.16], '#7a7566');
+  // laptop (right front), lid open; screen is a separate mesh
+  const LAP = new THREE.Vector3(-0.92, 0.76, -0.24);
+  const lapRy = 0.95;
+  B.box([0.36, 0.02, 0.25], [LAP.x, LAP.y, LAP.z], '#2b2e35', [0, lapRy, 0]);
+  // pizza box (left front) + slice of grease
+  B.box([0.4, 0.05, 0.4], [0.86, 0.785, -0.3], '#8f7c5a', [0, -0.3, 0]);
+  B.box([0.3, 0.005, 0.12], [0.84, 0.812, -0.32], '#6f5838', [0, -0.3, 0]);
+  // energy cans + mug
+  B.cyl(0.033, 0.033, 0.12, [0.45, 0.82, -0.14], '#2f4f63', 10);
+  B.cyl(0.033, 0.033, 0.12, [0.52, 0.79, -0.05], '#5a2f2a', 10, [Math.PI / 2, 0, 0.9]);
+  B.cyl(0.045, 0.04, 0.1, [-0.42, 0.81, -0.16], '#8d897b', 10);
+  // tower PC under the desk
+  B.box([0.22, 0.45, 0.48], [-0.8, 0.225, -0.6], '#2a2c31');
+  B.box([0.01, 0.01, 0.01], [-0.69, 0.4, -0.36], '#5d7a4c');
+  // cables hanging behind the desk
+  const cableMat = '#111216';
+  for (const [x0, x1] of [[-0.74, -0.8], [0, -0.3], [0.74, 0.5], [0.78, 1.0]] as const) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x0, 0.76, -0.85),
+      new THREE.Vector3((x0 + x1) / 2, 0.35, -0.93),
+      new THREE.Vector3(x1, 0.05, -0.9),
+    ]);
+    B.add(new THREE.TubeGeometry(curve, 10, 0.008, 4), cableMat);
+  }
+  // chair arms at the bottom edge of view
+  B.box([0.06, 0.05, 0.4], [-0.32, 0.68, 0.6], '#1c1d21');
+  B.box([0.06, 0.05, 0.4], [0.32, 0.68, 0.6], '#1c1d21');
+  // poster frame on back wall right
+  B.box([0.62, 0.86, 0.02], [1.15, 1.7, -0.97], '#1a1c20');
+  const room = B.mesh();
+  scene.add(room);
+
+  // poster (canvas)
+  const posterTex = canvasTexture(256, 352, (ctx, w, h) => {
+    ctx.fillStyle = '#1b1f29';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#5d7fb3';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 12; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.62 + i * 10);
+      ctx.lineTo(w, h * 0.62 + i * 10 - 30);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#d8d4c4';
+    ctx.font = '64px "VT323", monospace';
+    ctx.fillText('HACK', 20, 90);
+    ctx.fillText('THE', 20, 150);
+    ctx.fillText('PLANET', 20, 210);
+    ctx.font = '16px "IBM Plex Mono", monospace';
+    ctx.fillStyle = '#9a978a';
+    ctx.fillText('undercity // est. 1995', 20, h - 20);
+  });
+  const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.8), new THREE.MeshLambertMaterial({ map: posterTex }));
+  poster.position.set(1.15, 1.7, -0.955);
+  scene.add(poster);
+
+  // ---------------- screens ----------------
+  const screens = new Map<ScreenId, { screen: Screen; mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; normal: THREE.Vector3; center: THREE.Vector3; width: number }>();
+  const curvedPlane = (w: number, h: number) => {
+    const g = new THREE.PlaneGeometry(w, h, 12, 9);
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) / (w / 2);
+      const y = p.getY(i) / (h / 2);
+      p.setZ(i, 0.025 * (1 - (x * x + y * y) / 2));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  for (const m of monitors) {
+    const screen = new Screen(m.id, 640, 480);
+    const mat = new THREE.MeshBasicMaterial({ map: screen.texture, color: '#ffffff' });
+    const sw = 0.46 * m.s;
+    const mesh = new THREE.Mesh(curvedPlane(sw, sw * 0.75), mat);
+    const normal = new THREE.Vector3(Math.sin(m.ry), 0, Math.cos(m.ry));
+    mesh.position.copy(m.pos).addScaledVector(normal, 0.0);
+    mesh.rotation.y = m.ry;
+    mesh.userData.screen = m.id;
+    scene.add(mesh);
+    screens.set(m.id, { screen, mesh, mat, normal, center: m.pos.clone(), width: sw });
+  }
+  // laptop lid + screen
+  {
+    const screen = new Screen('map', 640, 400);
+    const lid = new THREE.Group();
+    lid.position.set(LAP.x, LAP.y + 0.01, LAP.z);
+    lid.rotation.y = lapRy;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.012), new THREE.MeshLambertMaterial({ color: '#2b2e35' }));
+    back.position.set(0, 0.12, -0.125);
+    back.rotation.x = -0.28;
+    const mat = new THREE.MeshBasicMaterial({ map: screen.texture });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), mat);
+    face.position.set(0, 0.12, -0.118);
+    face.rotation.x = -0.28;
+    face.userData.screen = 'map';
+    lid.add(back, face);
+    scene.add(lid);
+    lid.updateMatrixWorld(true);
+    const center = new THREE.Vector3();
+    face.getWorldPosition(center);
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(face.getWorldQuaternion(new THREE.Quaternion()));
+    screens.set('map', { screen, mesh: face, mat, normal, center, width: 0.32 });
+  }
+  // webcam LEDs (center CRT cam + laptop)
+  const ledMat = new THREE.MeshBasicMaterial({ color: '#2a1512' });
+  const led1 = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), ledMat);
+  led1.position.set(0.03, 1.42, -0.432);
+  const led2 = new THREE.Mesh(new THREE.SphereGeometry(0.005, 6, 4), ledMat);
+  {
+    const p = new THREE.Vector3(0.0, 0.235, -0.11);
+    p.applyAxisAngle(new THREE.Vector3(1, 0, 0), -0.28);
+    p.applyAxisAngle(new THREE.Vector3(0, 1, 0), lapRy);
+    led2.position.copy(p.add(LAP));
+  }
+  scene.add(led1, led2);
+
+  // ---------------- outside: city + rain ----------------
+  const cityTex = canvasTexture(512, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#0b0f1a');
+    g.addColorStop(1, '#1d1a22');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    let x = 0;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    while (x < w) {
+      const bw = 24 + rnd() * 50;
+      const bh = 60 + rnd() * 160;
+      ctx.fillStyle = `rgb(${12 + rnd() * 8},${14 + rnd() * 8},${22 + rnd() * 10})`;
+      ctx.fillRect(x, h - bh, bw, bh);
+      for (let wy = h - bh + 8; wy < h - 6; wy += 9)
+        for (let wx = x + 4; wx < x + bw - 4; wx += 7)
+          if (rnd() > 0.72) {
+            ctx.fillStyle = rnd() > 0.85 ? '#7d97a8' : '#c9a85a';
+            ctx.globalAlpha = 0.35 + rnd() * 0.4;
+            ctx.fillRect(wx, wy, 3, 4);
+            ctx.globalAlpha = 1;
+          }
+      x += bw + 2;
+    }
+  });
+  const city = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 2.2), new THREE.MeshBasicMaterial({ map: cityTex, fog: false }));
+  city.position.set(-3.6, 1.6, 0.1);
+  city.rotation.y = Math.PI / 2;
+  scene.add(city);
+  const rainTex = canvasTexture(256, 512, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    for (let i = 0; i < 220; i++) {
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      const l = 8 + Math.random() * 26;
+      ctx.strokeStyle = `rgba(190,200,215,${0.08 + Math.random() * 0.22})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 2, y + l);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = 'rgba(200,210,225,0.18)';
+      ctx.beginPath();
+      ctx.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  rainTex.wrapS = rainTex.wrapT = THREE.RepeatWrapping;
+  rainTex.repeat.set(1.5, 1.2);
+  const rain = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.1), new THREE.MeshBasicMaterial({ map: rainTex, transparent: true, depthWrite: false }));
+  rain.position.set(-1.565, 1.5, 0.1);
+  rain.rotation.y = Math.PI / 2;
+  scene.add(rain);
+
+  // police light: stripes cast through the blinds onto the ceiling/right wall
+  const stripeTex = canvasTexture(64, 512, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 40) {
+      const g = ctx.createLinearGradient(0, y, 0, y + 22);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, 'rgba(255,255,255,1)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, w, 22);
+    }
+  });
+  const stripeMat = new THREE.MeshBasicMaterial({ map: stripeTex, color: '#ff3030', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const stripesWall = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.4), stripeMat);
+  stripesWall.position.set(1.57, 1.6, 0.3);
+  stripesWall.rotation.set(0, -Math.PI / 2, 0.25);
+  const stripesCeil = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), stripeMat);
+  stripesCeil.position.set(0, 2.57, 0.2);
+  stripesCeil.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.2);
+  scene.add(stripesWall, stripesCeil);
+
+  // ---------------- lights ----------------
+  const ambient = new THREE.HemisphereLight('#3d4a66', '#0d0b0a', 0.5);
+  scene.add(ambient);
+  const screenGlow = new THREE.PointLight('#a9b8d6', 1.5, 3.2, 1.5);
+  screenGlow.position.set(0, 1.15, -0.1);
+  scene.add(screenGlow);
+  const windowLight = new THREE.PointLight('#5c6f94', 1.8, 4, 1.5);
+  windowLight.position.set(-1.3, 1.6, 0.1);
+  scene.add(windowLight);
+  const police = new THREE.PointLight('#ff2a2a', 0, 4.5, 1.4);
+  police.position.set(-1.25, 1.7, 0.2);
+  scene.add(police);
+  const lamp = new THREE.PointLight('#c9a227', 1.0, 2.2, 1.6);
+  lamp.position.set(1.0, 1.25, -0.6);
+  scene.add(lamp);
+
+  // ---------------- state + interaction ----------------
+  let mode: Mode = 'room';
+  let state: GameState | null = null;
+  let dirty = true;
+  let redrawClock = 0;
+  let t = 0;
+  let yaw = 0;
+  let pitch = BASE_PITCH;
+  let targetYaw = 0;
+  let targetPitch = BASE_PITCH;
+  let hovered: ScreenId | null = null;
+  let zoom: { from: THREE.Vector3; to: THREE.Vector3; fromLook: THREE.Vector3; toLook: THREE.Vector3; k: number; id: WindowId } | null = null;
+  let gym: Gym | null = null;
+  let lastDebrief: string | null = null;
+  const look = new THREE.Vector3();
+  const ray = new THREE.Raycaster();
+  const mouse = new THREE.Vector2();
+  const screenMeshes = [...screens.values()].map((s) => s.mesh);
+  const windowFor: Record<ScreenId, WindowId> = { terminal: 'terminal', ai: 'ai', forum: 'forum', map: 'map' };
+  const labels: Record<ScreenId, string> = { terminal: 'TERMINAL', ai: 'GHOST // sidekick', forum: 'CONTRACTS + TRACE', map: 'NETWORK MAP' };
+
+  function lookTarget(out: THREE.Vector3, y: number, p: number) {
+    const dir = new THREE.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
+    return out.copy(SEAT).add(dir);
+  }
+
+  function setMode(next: Mode) {
+    mode = next;
+    layer.dataset.mode = next;
+    layer.classList.toggle('is-hidden', next === 'desktop' || next === 'focus');
+    renderer!.domElement.style.cursor = '';
+    tipEl.hidden = true;
+  }
+
+  function zoomInto(id: ScreenId | 'center', win: WindowId) {
+    if (mode !== 'room') return;
+    const s = screens.get(id === 'center' ? 'terminal' : id)!;
+    const dist = (s.width * 1.05) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.min(1, camera.aspect / 1.333);
+    const to = s.center.clone().addScaledVector(s.normal, Math.max(0.18, dist * 0.9));
+    zoom = { from: camera.position.clone(), to, fromLook: lookTarget(new THREE.Vector3(), yaw, pitch), toLook: s.center.clone(), k: 0, id: win };
+    setMode('zoom-in');
+  }
+
+  function backToRoom() {
+    if (mode === 'focus' || mode === 'desktop') {
+      host.room();
+      if (mode === 'focus' && zoom) {
+        zoom = { from: zoom.to, to: SEAT.clone(), fromLook: zoom.toLook, toLook: lookTarget(new THREE.Vector3(), yaw, pitch), k: 0, id: zoom.id };
+        setMode('zoom-out');
+        layer.classList.remove('is-hidden');
+      } else {
+        camera.position.copy(SEAT);
+        setMode('room');
+      }
+    }
+  }
+
+  function startGym() {
+    if (!state || gym) return;
+    if (!canGoOnsite(state)) return;
+    if (mode === 'focus' || mode === 'desktop') host.room();
+    zoom = null;
+    camera.position.copy(SEAT);
+    setMode('room');
+    titleEl.hidden = false;
+    titleEl.innerHTML = '<span>NEON GYM</span><small>6:02 PM // the 6pm crowd is arriving</small>';
+    fadeEl.classList.add('on');
+    host.dispatch({ type: 'onsite', event: 'start' });
+    setTimeout(() => {
+      gym = createGym(layer, {
+        foundNote: () => host.dispatch({ type: 'onsite', event: 'foundNote' }),
+        busted: () => host.dispatch({ type: 'onsite', event: 'busted' }),
+        leave: () => endGym(),
+      }, state!);
+      gym.resize(window.innerWidth, window.innerHeight);
+      setMode('gym');
+      layer.classList.add('in-gym');
+      fadeEl.classList.remove('on');
+      setTimeout(() => (titleEl.hidden = true), 1800);
+    }, 900);
+  }
+
+  function endGym() {
+    fadeEl.classList.add('on');
+    setTimeout(() => {
+      host.dispatch({ type: 'onsite', event: 'leave' });
+      gym?.dispose();
+      gym = null;
+      layer.classList.remove('in-gym');
+      camera.position.copy(SEAT);
+      setMode('room');
+      fadeEl.classList.remove('on');
+    }, 500);
+  }
+
+  const canGoOnsite = (s: GameState) => s.activeJobId === 'neon-gym' && s.jobPhase !== 'paid' && s.jobPhase !== 'burned' && !s.flags.foundCreds && !s.flags.onsiteBusted;
+
+  const onMouseMove = (e: MouseEvent) => {
+    const r = renderer!.domElement.getBoundingClientRect();
+    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    if (mode !== 'room') return;
+    targetYaw = -mouse.x * 0.75;
+    targetPitch = BASE_PITCH + mouse.y * 0.3;
+    ray.setFromCamera(mouse, camera);
+    const hit = ray.intersectObjects(screenMeshes, false)[0];
+    hovered = (hit?.object.userData.screen as ScreenId) ?? null;
+    renderer!.domElement.style.cursor = hovered ? 'pointer' : '';
+    tipEl.hidden = !hovered;
+    if (hovered) {
+      tipEl.textContent = `${labels[hovered]}  ·  click to use`;
+      tipEl.style.left = `${e.clientX + 16}px`;
+      tipEl.style.top = `${e.clientY + 14}px`;
+    }
+  };
+  const onClick = () => {
+    if (mode === 'room' && hovered) zoomInto(hovered, windowFor[hovered]);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (mode === 'gym' || mode === 'zoom-in' || mode === 'zoom-out') {
+      if (e.key === 'Tab') e.preventDefault();
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (mode === 'desktop') backToRoom();
+      else if (mode === 'room') {
+        setMode('desktop');
+        host.desktop();
+      } else if (mode === 'focus') {
+        zoom = null;
+        camera.position.copy(SEAT);
+        setMode('desktop');
+        host.desktop();
+      }
+      return;
+    }
+    if (e.key === 'Escape' && mode === 'focus') {
+      e.preventDefault();
+      backToRoom();
+      return;
+    }
+    const typing = (e.target as HTMLElement)?.closest?.('input, textarea');
+    if (!typing && mode === 'room' && e.key.toLowerCase() === 'g' && state && canGoOnsite(state)) startGym();
+  };
+  const onOnsite = () => startGym();
+  const onRoom = () => backToRoom();
+  renderer.domElement.addEventListener('mousemove', onMouseMove);
+  renderer.domElement.addEventListener('click', onClick);
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('undercity:onsite', onOnsite);
+  window.addEventListener('undercity:room', onRoom);
+
+  function resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer!.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    gym?.resize(w, h);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // ---------------- loop ----------------
+  let raf = 0;
+  let last = performance.now();
+  function frame(now: number) {
+    raf = requestAnimationFrame(frame);
+    if (document.hidden) {
+      last = now;
+      return;
+    }
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    t += dt;
+    if (mode === 'desktop' || mode === 'focus') return; // room is covered: don't spend GPU on it
+    if (mode === 'gym' && gym) {
+      gym.update(dt);
+      gym.render(renderer!);
+      return;
+    }
+    const s = state;
+    const trace = s?.trace ?? 0;
+    const inside = s?.jobPhase === 'inside';
+
+    // camera
+    if (mode === 'room') {
+      const k = Math.min(1, dt * 4);
+      yaw += (targetYaw - yaw) * k;
+      pitch += (targetPitch - pitch) * k;
+      const sway = reduced ? 0 : Math.sin(t * 0.7) * 0.004;
+      camera.position.set(SEAT.x, SEAT.y + sway, SEAT.z);
+      camera.lookAt(lookTarget(look, yaw, pitch));
+    } else if (zoom) {
+      zoom.k = Math.min(1, zoom.k + dt / (reduced ? 0.15 : 0.6));
+      const e = zoom.k < 0.5 ? 2 * zoom.k * zoom.k : 1 - Math.pow(-2 * zoom.k + 2, 2) / 2;
+      camera.position.lerpVectors(zoom.from, zoom.to, e);
+      look.lerpVectors(zoom.fromLook, zoom.toLook, e);
+      camera.lookAt(look);
+      if (zoom.k >= 1) {
+        if (mode === 'zoom-in') {
+          if (host.focus(zoom.id)) setMode('focus');
+          else {
+            zoom = { from: zoom.to, to: SEAT.clone(), fromLook: zoom.toLook, toLook: lookTarget(new THREE.Vector3(), yaw, pitch), k: 0, id: zoom.id };
+            setMode('zoom-out');
+          }
+        } else {
+          zoom = null;
+          setMode('room');
+        }
+      }
+    }
+
+    // lights react to the job
+    const k = Math.min(1, dt * 2);
+    ambient.intensity += ((inside ? 0.25 : 0.5) - ambient.intensity) * k;
+    lamp.intensity += ((inside ? 0.35 : 1.0) - lamp.intensity) * k;
+    screenGlow.intensity = (inside ? 2.0 : 1.5) * (trace > 70 && !reduced ? 0.8 + Math.random() * 0.3 : 1);
+    const policeOn = trace > 70 && s?.jobPhase !== 'paid';
+    const flip = Math.floor(t * 3) % 2 === 0;
+    const pulse = reduced ? 0.6 : 0.5 + 0.5 * Math.abs(Math.sin(t * 6));
+    police.color.set(flip ? '#ff2a2a' : '#2a5cff');
+    police.intensity = policeOn ? 4 * pulse : 0;
+    stripeMat.color.set(flip ? '#ff3030' : '#3060ff');
+    stripeMat.opacity = policeOn ? 0.22 * pulse : 0;
+    if (!reduced) stripesWall.position.z = 0.3 + Math.sin(t * 1.3) * 0.25;
+    // webcam LED
+    const camOn = !!s?.flags.webcam && Math.floor(t * 4) % 2 === 0;
+    ledMat.color.set(camOn ? '#ff3b2e' : '#2a1512');
+    // rain
+    if (!reduced) rainTex.offset.y += dt * 0.35;
+    // screen flicker at high trace
+    const flick = trace > 70 && !reduced ? 0.85 + Math.random() * 0.15 : 1;
+    for (const sc of screens.values()) sc.mat.color.setScalar(flick);
+
+    // redraw screen textures ~8 fps (plus on state change)
+    redrawClock -= dt;
+    if (s && (dirty || redrawClock <= 0)) {
+      const glitch = trace > 70 ? (trace - 70) / 30 : 0;
+      for (const sc of screens.values()) sc.screen.draw(s, t, glitch);
+      dirty = false;
+      redrawClock = 0.125;
+    }
+    onsiteEl.hidden = !(s && canGoOnsite(s));
+    renderer!.render(scene, camera);
+  }
+  raf = requestAnimationFrame(frame);
+  setMode('room');
+  if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; } };
+
+  return {
+    state(s) {
+      state = s;
+      dirty = true;
+      gym?.state(s);
+      // debrief: pull it up over the center monitor
+      const key = s.debrief ? JSON.stringify(s.debrief) : null;
+      if (key && key !== lastDebrief && mode === 'room') zoomInto('center', 'debrief');
+      lastDebrief = key;
+    },
+    destroy() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('undercity:onsite', onOnsite);
+      window.removeEventListener('undercity:room', onRoom);
+      window.removeEventListener('resize', resize);
+      gym?.dispose();
+      renderer!.dispose();
+      layer.remove();
+    },
+  };
+}

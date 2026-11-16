@@ -33,6 +33,11 @@ export function createForum(dispatch: (action: Action) => void): View<GameState>
       take.disabled = post.status !== 'open';
       take.append(icon(post.status === 'locked' ? 'lock' : post.status === 'done' ? 'check' : 'arrow'));
       detail.append(take);
+      if (post.id === 'neon-gym' && post.status === 'taken') {
+        const onsite = button('go on site  (walk into the gym)', 'primary-button onsite-button', () => window.dispatchEvent(new Event('undercity:onsite')));
+        onsite.append(icon('arrow'));
+        detail.append(onsite);
+      }
       content.append(detail);
       return;
     }

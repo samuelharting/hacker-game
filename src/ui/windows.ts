@@ -27,6 +27,7 @@ export class WindowManager {
   private windows = new Map<WindowId, ManagedWindow>();
   private z = 10;
   private active: WindowId | null = null;
+  private soloId: WindowId | null = null;
   private stored: Partial<Record<WindowId, Geometry>> = {};
   private resizeTimer: ReturnType<typeof setTimeout> | undefined;
   private observer: ResizeObserver;
@@ -244,6 +245,27 @@ export class WindowManager {
     const height = this.area.clientHeight || 1;
     const data = Object.fromEntries([...this.windows].map(([id, win]) => [id, { x: win.geometry.x / width, y: win.geometry.y / height, width: win.geometry.width / width, height: win.geometry.height / height }]));
     try { localStorage.setItem('undercity.windows.v2', JSON.stringify(data)); } catch { /* Private mode or full storage. */ }
+  }
+
+  /** Show only one window, full-size (den focus view). null = normal desktop. */
+  solo(id: WindowId | null): boolean {
+    this.soloId = id;
+    this.area.classList.toggle('solo', id !== null);
+    for (const [wid, win] of this.windows) win.node.classList.toggle('solo-target', wid === id);
+    if (id === null) return true;
+    const win = this.windows.get(id);
+    if (!win || win.popped) return false;
+    win.minimized = false;
+    this.visibility(id);
+    this.active = null;
+    this.focus(id);
+    win.onShow?.();
+    setTimeout(() => win.node.querySelector<HTMLElement>('input, textarea')?.focus(), 30);
+    return true;
+  }
+
+  get soloWindow(): WindowId | null {
+    return this.soloId;
   }
 
   destroy(): void {

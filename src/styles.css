@@ -344,3 +344,54 @@ h1, h2, h3, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+
+/* ===================== 3D den (main view) ===================== */
+.den-layer { position: fixed; inset: 0; z-index: 1; background: #06080c; }
+.den-layer.is-hidden { visibility: hidden; }
+.den-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
+.den-layer::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.6) 100%); }
+.den-hud { position: absolute; inset: 0; pointer-events: none; z-index: 4; font-size: 13px; color: var(--text-2); }
+.den-hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 22px; padding: 8px 16px; background: rgba(11,14,20,0.72); border: 1px solid var(--line); letter-spacing: 0.4px; }
+.den-hint kbd { font-family: var(--pixel); font-size: 18px; color: var(--bg); background: var(--bone); padding: 0 6px; margin-right: 6px; }
+.den-layer[data-mode='zoom-in'] .den-hint, .den-layer[data-mode='zoom-out'] .den-hint, .den-layer.in-gym .den-hint { display: none; }
+.den-onsite { color: var(--amber); }
+.den-tip { position: fixed; padding: 6px 10px; background: var(--bone); color: var(--bg); font-family: var(--pixel); font-size: 20px; letter-spacing: 0.5px; box-shadow: 4px 4px 0 #05070a; }
+.den-fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 450ms; }
+.den-fade.on { opacity: 1; }
+.den-title { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; z-index: 5; color: var(--bone); }
+.den-title span { display: block; font-family: var(--pixel); font-size: 72px; letter-spacing: 6px; }
+.den-title small { color: var(--text-2); font-size: 14px; letter-spacing: 1px; }
+
+/* desktop views layered with the den */
+.desktop.view-den { position: fixed; inset: 0; z-index: 2; background: transparent; pointer-events: none; }
+.desktop.view-den > :not(.toast) { visibility: hidden; }
+.desktop.view-den .backdrop-canvas { display: none; }
+.desktop.view-focus { position: fixed; inset: 0; z-index: 2; background: rgba(6, 8, 12, 0.8); animation: focus-in 220ms steps(4); }
+.desktop.view-focus .backdrop-canvas, .desktop.view-focus .desktop-heading, .desktop.view-focus .desktop-status, .desktop.view-focus .taskbar { display: none; }
+.desktop.view-focus .workspace { margin: 14px max(14px, 6vw) 64px; }
+.focus-back { display: none; }
+.desktop.view-focus .focus-back { display: block; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 99997; background: var(--bone); color: var(--bg); border: 0; padding: 8px 18px; font-family: var(--pixel); font-size: 20px; box-shadow: 4px 4px 0 #05070a; }
+.room-button { border: 1px solid var(--line-2); background: transparent; color: var(--text-2); padding: 3px 10px; font-size: 12px; margin-left: 10px; }
+.workspace.solo .app-window:not(.solo-target) { display: none !important; }
+.workspace.solo .app-window.solo-target { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; resize: none; }
+@keyframes focus-in { from { opacity: 0; } to { opacity: 1; } }
+.onsite-button { margin-left: 12px; background: transparent !important; border: 1px solid var(--amber) !important; color: var(--amber) !important; box-shadow: none !important; }
+.onsite-button:hover { background: var(--amber) !important; color: var(--bg) !important; }
+
+/* ===================== on-site gym HUD ===================== */
+.gym-hud { position: absolute; inset: 0; pointer-events: none; z-index: 4; color: var(--bone); }
+.gym-label { display: block; font-size: 11px; letter-spacing: 2px; color: var(--text-2); margin-bottom: 4px; }
+.gym-objective { position: absolute; left: 22px; top: 20px; max-width: 420px; padding: 10px 14px; background: rgba(11,14,20,0.72); border-left: 3px solid var(--amber); font-size: 14px; }
+.gym-sus { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); width: 340px; text-align: center; padding: 10px 14px; background: rgba(11,14,20,0.72); border: 1px solid var(--line); }
+.gym-sus-bar { height: 10px; border: 1px solid var(--line-2); background: #0b0e14; }
+.gym-sus-fill { height: 100%; width: 0; background: var(--amber); transition: width 120ms linear; }
+.gym-sus-fill.hot { background: var(--red); }
+.gym-staff { display: block; margin-top: 6px; font-size: 12px; letter-spacing: 1px; color: var(--text-2); }
+.gym-staff.hot { color: var(--red); }
+.gym-cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border: 1px solid rgba(216,212,196,0.8); }
+.gym-prompt { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); padding: 6px 14px; background: var(--bone); color: var(--bg); font-family: var(--pixel); font-size: 22px; box-shadow: 4px 4px 0 #05070a; }
+.gym-prompt.flash { background: var(--sage); }
+.gym-help { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); font-size: 12px; color: var(--text-2); background: rgba(11,14,20,0.6); padding: 6px 12px; }
+.gym-fade { position: absolute; inset: 0; background: #000; opacity: 1; transition: opacity 700ms; }
+.gym-fade.out { opacity: 0; }

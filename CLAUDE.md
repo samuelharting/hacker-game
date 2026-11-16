@@ -16,3 +16,5 @@ Rules for agents working here:
 - Keep it that way: game logic stays fictional and in-memory. Write about it as game design (contracts, puzzles, trace meter, story beats).
 - Codex: never do UI, layout, visuals or styling. Claude owns all UI. Codex may draft non-visual code, which Claude reviews.
 - Spec: `SPEC.md`. Run: `npm run dev` (port 5177). Tests: `npm test`.
+
+3D den (main view): `src/den/den.ts` (room, CRT screens mirror state via `src/den/screens.ts`, click a screen = real window in focus view, Esc back, Tab = classic 2D desktop). On-site gym walk: `src/den/gym.ts` (engine action `{type:'onsite'}`). Dev-only test hooks: `?timerloop` (drives animation with timers when the preview pane is hidden), `window.__game` (engine), `window.__den` (camera, mode, gym.debugPose).

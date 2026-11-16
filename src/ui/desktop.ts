@@ -26,7 +26,10 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   tray.append(relay, el('span', 'tray-divider'), camera, el('span', 'camera-label', 'CAM'), clock);
   const account = el('div', 'account-info');
   account.append(user, el('span', 'tray-divider'), balance);
-  topbar.append(brand, account, tray);
+  const roomButton = button('◱ room', 'room-button', () => window.dispatchEvent(new Event('undercity:room')));
+  roomButton.title = 'Back to the room (Tab)';
+  const focusBack = button('‹ esc  back to the room', 'focus-back', () => window.dispatchEvent(new Event('undercity:room')));
+  topbar.append(brand, account, roomButton, tray);
 
   const heading = el('div', 'desktop-heading');
   const headingLeft = el('div');
@@ -56,7 +59,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     url.search = '';
     window.open(url, '_blank');
   }));
-  desktop.append(topbar, heading, workspace, statusbar, taskbar, disconnected, toast, el('div', 'crt-overlay'), el('div', 'danger-vignette'));
+  desktop.append(topbar, heading, workspace, statusbar, taskbar, focusBack, disconnected, toast, el('div', 'crt-overlay'), el('div', 'danger-vignette'));
   root.append(desktop);
   const backdrop = standalone ? null : createBackdrop(desktop);
   const manager = new WindowManager(workspace, dock, popout, standalone);
@@ -66,7 +69,10 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     forum: () => createForum(dispatch),
     trace: createTrace,
     map: createMap,
-    debrief: () => createDebrief(() => manager.minimize('debrief')),
+    debrief: () => createDebrief(() => {
+      if (manager.soloWindow) window.dispatchEvent(new Event('undercity:room'));
+      else manager.minimize('debrief');
+    }),
   };
   const views = new Map<WindowId, View<GameState>>();
   for (const id of standalone ? [standalone] : windowIds) {
@@ -111,7 +117,10 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
       view.update(s);
     }
     const nextDebrief = s.debrief === null ? null : JSON.stringify(s.debrief);
-    if (nextDebrief !== null && nextDebrief !== debriefKey) manager.open('debrief');
+    if (nextDebrief !== null && nextDebrief !== debriefKey) {
+      if (manager.soloWindow) manager.solo('debrief');
+      else manager.open('debrief');
+    }
     debriefKey = nextDebrief;
   }
   function updateClock(): void {
@@ -127,6 +136,29 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
       if (!frame) frame = requestAnimationFrame(render);
     },
     popped(ids: WindowId[]) { manager.setPopped(ids); },
+    /** den = 3D room covers everything; focus = one window over the room; desktop = classic 2D desktop */
+    setView(view: 'den' | 'focus' | 'desktop', id?: WindowId): boolean {
+      desktop.classList.toggle('view-den', view === 'den');
+      desktop.classList.toggle('view-focus', view === 'focus');
+      desktop.classList.toggle('view-desktop', view === 'desktop');
+      backdrop?.setActive(view === 'desktop');
+      if (view === 'focus' && id) {
+        const ok = manager.solo(id);
+        if (!ok) {
+          manager.solo(null);
+          desktop.classList.remove('view-focus');
+          desktop.classList.add('view-den');
+          toast.textContent = 'that screen is popped out to another monitor.';
+          toast.hidden = false;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
+        }
+        return ok;
+      }
+      manager.solo(null);
+      if (view === 'desktop') manager.focus('terminal');
+      return true;
+    },
     connection(connected: boolean) {
       disconnected.hidden = connected || !standalone;
       relay.textContent = connected ? '● RELAY ONLINE' : '○ RELAY OFFLINE';

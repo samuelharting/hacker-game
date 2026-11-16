@@ -7,6 +7,7 @@ const RED = new THREE.Color('#6e2a22');
 
 export interface Backdrop {
   setTrace(trace: number): void;
+  setActive(active: boolean): void;
   destroy(): void;
 }
 
@@ -15,7 +16,7 @@ export function createBackdrop(host: HTMLElement): Backdrop {
   try {
     renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'low-power' });
   } catch {
-    return { setTrace() {}, destroy() {} };
+    return { setTrace() {}, setActive() {}, destroy() {} };
   }
   renderer.setPixelRatio(1);
   renderer.setClearColor(0x000000, 0);
@@ -76,6 +77,7 @@ export function createBackdrop(host: HTMLElement): Backdrop {
   scene.add(beamWide);
 
   let trace = 0;
+  let active = true;
   let shown = 0;
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let raf = 0;
@@ -96,7 +98,7 @@ export function createBackdrop(host: HTMLElement): Backdrop {
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
-    if (document.hidden) return;
+    if (document.hidden || !active) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     acc += dt;
@@ -125,6 +127,9 @@ export function createBackdrop(host: HTMLElement): Backdrop {
   return {
     setTrace(t: number) {
       trace = t;
+    },
+    setActive(a: boolean) {
+      active = a;
     },
     destroy() {
       cancelAnimationFrame(raf);

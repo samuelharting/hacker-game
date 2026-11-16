@@ -66,6 +66,7 @@ export type Action =
   | { type: 'chat'; input: string }
   | { type: 'takeJob'; id: string }
   | { type: 'tick'; dt: number }
+  | { type: 'onsite'; event: 'start' | 'foundNote' | 'busted' | 'leave' }
   | { type: 'reset' };
 
 export interface Engine {
