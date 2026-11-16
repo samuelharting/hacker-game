@@ -73,4 +73,29 @@ describe('regressions', () => {
     expect(e.getState().activeJobId).toBe('moondaddy');
     expect(e.getState().forum.find((p) => p.id === 'arcade-kingpin')!.status).toBe('open');
   });
+  it('a burned contract never counts as done for the finale unlock', () => {
+    const e = createEngine();
+    const st = e.getState();
+    st.rep = 30;
+    // every contract but the garage is finished; the garage gets burned
+    st.forum = st.forum.map((p) => (p.id === 'who-set-you-up' || p.id === 'parking-garage' ? p : { ...p, status: 'done' }));
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    e.dispatch({ type: 'takeJob', id: 'parking-garage' });
+    e.dispatch({ type: 'garage', event: 'start' });
+    for (let i = 0; i < 6 && e.getState().jobPhase !== 'burned'; i++) e.dispatch({ type: 'garage', event: 'spotted' });
+    expect(e.getState().jobPhase).toBe('burned');
+    expect(e.getState().forum.find((p) => p.id === 'parking-garage')!.status).not.toBe('done');
+    // side gigs still pay rep while burned, and re-check unlocks: the finale must stay locked
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    expect(e.getState().forum.find((p) => p.id === 'who-set-you-up')!.status).toBe('locked');
+  });
+  it('rep gates sit at least one point under the minimum rep a clean run earns', () => {
+    const e = createEngine();
+    const gates = Object.fromEntries(e.getState().forum.map((p) => [p.id, p.minRep ?? 0]));
+    // minimum rep per finished contract is 3 (gym, arcade, moondaddy, dead air, garage)
+    const order = ['arcade-kingpin', 'moondaddy', 'dead-air', 'parking-garage', 'who-set-you-up'];
+    order.forEach((id, i) => expect(gates[id], id).toBeLessThanOrEqual(3 * (i + 1) - 1));
+  });
 });

@@ -19,6 +19,8 @@ export class Screen {
   readonly canvas = document.createElement('canvas');
   readonly ctx: CanvasRenderingContext2D;
   readonly texture: THREE.CanvasTexture;
+  /** laptop only: show the network map even while a capture is open */
+  showMap = false;
   constructor(readonly id: ScreenId, w = 640, h = 480) {
     this.canvas.width = w;
     this.canvas.height = h;
@@ -38,7 +40,7 @@ export class Screen {
     if (this.id === 'terminal') drawTerminal(ctx, w, h, s, t);
     else if (this.id === 'ai') drawChat(ctx, w, h, s);
     else if (this.id === 'forum') drawBoard(ctx, w, h, s, t);
-    else if (s.pcap) drawShark(ctx, w, h, s, t); // the laptop runs the packet viewer while a capture is open
+    else if (s.pcap && !this.showMap) drawShark(ctx, w, h, s, t); // the laptop runs the packet viewer while a capture is open
     else drawLaptop(ctx, w, h, s, t);
     // scanlines + slight vignette
     ctx.globalAlpha = 0.16;

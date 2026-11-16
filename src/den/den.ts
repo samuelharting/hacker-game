@@ -538,7 +538,10 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   const screenMeshes = [...screens.values()].map((s) => s.mesh);
   const baseWindow: Record<ScreenId, WindowId> = { terminal: 'terminal', ai: 'ai', forum: 'forum', map: 'map' };
   // the laptop turns into the packet viewer while a capture is open; the board keeps the right CRT
-  const windowFor = new Proxy(baseWindow, { get: (t, k: ScreenId) => (k === 'map' && state?.pcap ? 'pcap' : t[k]) }) as Record<ScreenId, WindowId>;
+  // (the laptop can flip back to the network map with `m` or the map/capture button)
+  let laptopMap = false;
+  const windowFor = new Proxy(baseWindow, { get: (t, k: ScreenId) => (k === 'map' && state?.pcap && !laptopMap ? 'pcap' : t[k]) }) as Record<ScreenId, WindowId>;
+  const labelFor = (id: ScreenId) => (windowFor[id] === 'pcap' ? 'SHARKFIN // packet capture (laptop)' : labels[id]);
   const labels: Record<ScreenId, string> = { terminal: 'TERMINAL', ai: 'GHOST // sidekick', forum: 'CONTRACTS + TRACE', map: 'NETWORK MAP' };
 
   function lookTarget(out: THREE.Vector3, y: number, p: number) {
@@ -663,7 +666,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     renderer!.domElement.style.cursor = hovered ? 'pointer' : '';
     tipEl.hidden = !hovered;
     if (hovered) {
-      tipEl.textContent = `${hovered === 'map' && state?.pcap ? 'SHARKFIN // packet capture (laptop)' : labels[hovered]}  ·  click to use`;
+      tipEl.textContent = `${labelFor(hovered)}  ·  click to use${hovered === 'map' && state?.pcap ? '  ·  m = map/capture' : ''}`;
       tipEl.style.left = `${e.clientX + 16}px`;
       tipEl.style.top = `${e.clientY + 14}px`;
     }
@@ -697,7 +700,22 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     }
     const typing = (e.target as HTMLElement)?.closest?.('input, textarea');
     if (!typing && mode === 'room' && e.key.toLowerCase() === 'g' && state && canGoOnsite(state)) startGym();
+    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'm' && (mode === 'room' || (mode === 'focus' && focusScreen === 'map'))) toggleLaptop();
   };
+  /** The laptop flips between the packet viewer and the network map while a capture is open. */
+  function toggleLaptop(force?: boolean) {
+    if (!state?.pcap) return;
+    const next = force ?? !laptopMap;
+    if (next === laptopMap) return;
+    laptopMap = next;
+    screens.get('map')!.screen.showMap = laptopMap;
+    dirty = true;
+    if (mode === 'focus' && zoom && (zoom.id === 'pcap' || zoom.id === 'map')) {
+      const id = windowFor.map;
+      if (host.focus(id)) zoom.id = id;
+    }
+    syncNavFn();
+  }
   // ---- arrow-key navigation between monitors ----
   const order: ScreenId[] = ['map', 'ai', 'terminal', 'forum']; // left to right
   function aimAt(id: ScreenId) {
@@ -708,7 +726,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     hovered = id;
     const p = s.center.clone().project(camera);
     tipEl.hidden = false;
-    tipEl.textContent = `${id === 'map' && state?.pcap ? 'SHARKFIN // packet capture (laptop)' : labels[id]}  ·  enter to use  ·  ← → to look`;
+    tipEl.textContent = `${labelFor(id)}  ·  enter to use  ·  ← → to look${id === 'map' && state?.pcap ? '  ·  m = map/capture' : ''}`;
     tipEl.style.left = `${Math.round((p.x * 0.5 + 0.5) * window.innerWidth) - 80}px`;
     tipEl.style.top = `${Math.round((-p.y * 0.5 + 0.5) * window.innerHeight) + 120}px`;
   }
@@ -757,7 +775,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   // on-screen arrow buttons (room: look between monitors, focus: jump screens)
   const navEl = document.createElement('div');
   navEl.className = 'den-nav';
-  navEl.innerHTML = '<button class="den-arrow left" aria-label="Previous screen">◀</button><button class="den-use" aria-label="Use this screen">use</button><button class="den-arrow right" aria-label="Next screen">▶</button>';
+  navEl.innerHTML = '<button class="den-arrow left" aria-label="Previous screen">◀</button><button class="den-use" aria-label="Use this screen">use</button><button class="den-lap" aria-label="Switch the laptop between network map and packet capture" hidden>map</button><button class="den-arrow right" aria-label="Next screen">▶</button>';
   document.body.append(navEl);
   const navGo = (dir: number) => {
     if (mode === 'room') aimAt(hovered ? step(dir) : 'terminal');
@@ -769,10 +787,14 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     if (mode === 'room') zoomInto(hovered ?? 'terminal', windowFor[hovered ?? 'terminal']);
     else if (mode === 'focus') backToRoom();
   });
+  const lapBtn = navEl.querySelector<HTMLButtonElement>('.den-lap')!;
+  lapBtn.addEventListener('click', () => toggleLaptop());
   const syncNav = () => {
     navEl.hidden = !(mode === 'room' || mode === 'focus');
     navEl.dataset.mode = mode;
     navEl.querySelector('.den-use')!.textContent = mode === 'focus' ? 'back to room' : 'use';
+    lapBtn.hidden = !state?.pcap || !(mode === 'room' || (mode === 'focus' && focusScreen === 'map'));
+    lapBtn.textContent = laptopMap ? 'laptop: show capture [m]' : 'laptop: show map [m]';
   };
   syncNavFn = syncNav;
   syncNav();
@@ -884,7 +906,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   }
   raf = requestAnimationFrame(frame);
   setMode('room');
-  if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; } };
+  if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; }, get laptopMap() { return laptopMap; }, toggleLaptop: () => toggleLaptop() };
 
   return {
     state(s) {
@@ -894,6 +916,11 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       // debrief: pull it up over the center monitor
       // a capture was opened (terminal, ghost): slide over to the laptop, which now runs the viewer
       const opened = s.pcap ? `${s.pcap.file}#${s.pcap.opened ?? 0}` : null;
+      if (opened !== lastPcap && (laptopMap || !s.pcap)) {
+        // a new capture (or none) always brings the laptop back to the viewer
+        laptopMap = false;
+        screens.get('map')!.screen.showMap = false;
+      }
       if (opened && lastPcap !== undefined && opened !== lastPcap) {
         if (mode === 'room') zoomInto('map', 'pcap');
         else if (mode === 'focus' && zoom?.id !== 'pcap') {
@@ -909,6 +936,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
         zoom.id = 'map';
       }
       lastPcap = opened;
+      syncNavFn();
       const key = s.debrief ? JSON.stringify(s.debrief) : null;
       if (key && key !== lastDebrief && mode === 'room') zoomInto('center', 'debrief');
       lastDebrief = key;

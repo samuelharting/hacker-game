@@ -111,7 +111,7 @@ export const whoSetYouUp: Investigation = {
     ].join('\n'),
     payoutXmr: 0,
     difficulty: 5,
-    minRep: 15,
+    minRep: 14, // one under the guaranteed rep so the gate never sits razor-thin
     after: ['neon-gym', 'arcade-kingpin', 'moondaddy', 'dead-air', 'parking-garage'],
   },
   intro: [

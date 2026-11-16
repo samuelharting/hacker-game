@@ -83,7 +83,7 @@ export const arcadeKingpin: Investigation = {
     ].join('\n'),
     payoutXmr: 0.6,
     difficulty: 2,
-    minRep: 3,
+    minRep: 2, // one under the guaranteed rep so the gate never sits razor-thin
   },
   intro: [
     'carla dropped the case files on your relay: ~/cases/arcade-kingpin/  (brief.txt, scores.log)',

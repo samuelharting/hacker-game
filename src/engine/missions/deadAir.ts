@@ -68,7 +68,7 @@ export const deadAir: Investigation = {
     ].join('\n'),
     payoutXmr: 1.2,
     difficulty: 3,
-    minRep: 9,
+    minRep: 8, // one under the guaranteed rep so the gate never sits razor-thin
   },
   intro: [
     'dj_static sent the case files: ~/cases/dead-air/  (brief.txt, midnight.pcap)',

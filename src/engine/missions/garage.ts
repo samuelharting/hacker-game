@@ -70,7 +70,7 @@ export const garagePost: Omit<ForumPost, 'status' | 'id'> & { minRep: number } =
   ].join('\n'),
   payoutXmr: 0.9,
   difficulty: 3,
-  minRep: 12,
+  minRep: 11, // one under the guaranteed rep so the gate never sits razor-thin
 };
 
 export const GARAGE_PAYOUT = 0.9;

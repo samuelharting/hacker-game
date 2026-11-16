@@ -82,7 +82,7 @@ export const moonDaddy: Investigation = {
     ].join('\n'),
     payoutXmr: 0.9,
     difficulty: 3,
-    minRep: 6,
+    minRep: 5, // one under the guaranteed rep so the gate never sits razor-thin
   },
   intro: [
     'the mods dropped a case folder on your relay: ~/cases/moondaddy/  (brief.txt, reports.txt, profiles.txt, crypto-words.txt)',

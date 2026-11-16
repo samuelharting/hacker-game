@@ -470,7 +470,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.flags = { ...s.flags, chooseEnding: false };
     s.traceRate = 0;
     w.connected = null;
-    s.forum = s.forum.map((p) => (p.id === s.activeJobId ? { ...p, status: 'done' } : p));
+    // a burned contract stays on your desk ('taken'), never 'done': it must not count toward the finale
     if (w.garage) { out('!!! dale called it in on his radio. you walk out fast. test failed.', 'err'); s.flags = { ...s.flags, onsite: false }; }
     else if (m && !wrongCall) for (const l of m.burnText) out(l, 'err');
     else if (!m) out('!!! TRACE COMPLETE. relay severed. you got burned.', 'err');

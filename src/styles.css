@@ -485,3 +485,7 @@ h1, h2, h3, p { margin: 0; }
 .ending-tag { position: fixed; right: 18px; bottom: 18px; z-index: 8000; font-family: var(--pixel); font-size: 22px; padding: 6px 14px; background: rgba(11,14,20,0.8); color: var(--bone); border: 1px solid var(--line-2); cursor: pointer; }
 @keyframes ending-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ending-screen { animation: none; } }
+
+/* laptop: flip between network map and packet capture while a capture is open */
+.den-nav .den-lap { top: 20px; right: 18px; height: 40px; padding: 0 14px; font-size: 20px; letter-spacing: 1px; text-transform: uppercase; border-color: #6cc0b4; color: #6cc0b4; }
+.den-nav .den-lap[hidden] { display: none; }
