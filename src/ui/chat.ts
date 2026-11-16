@@ -43,7 +43,10 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
     const row = el('div', `chat-row row-${msg.from}`);
     if (msg.from === 'model') row.append(el('span', 'mini-avatar', 'g_'));
     const bubble = el('article', `chat-bubble from-${msg.from}`);
-    if (msg.from === 'sys') bubble.append(el('div', 'chat-speaker', 'unknown sender'));
+    if (msg.from === 'sys') {
+      const m = msg.text.match(/^([a-z0-9_ ]{2,20}):/i);
+      bubble.append(el('div', 'chat-speaker', m ? m[1].replace(/_/g, ' ') : 'system'));
+    }
     bubble.append(el('p', '', msg.text));
     const now = new Date();
     const stamp = el('span', 'chat-time', `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}${msg.from === 'you' ? '  ✓✓' : ''}`);

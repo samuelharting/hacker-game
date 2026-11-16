@@ -90,3 +90,37 @@
 .stamp-closed { color: #2d5aa0; }
 .stamp-burned { color: #b0281a; }
 .window-debrief .primary-button { background: #2a241a; color: #ece4cf; border-color: #2a241a; box-shadow: none; }
+
+/* --- BBS tabs: contracts / black market / profile --- */
+.bbs-tabs { display: flex; gap: 2px; padding: 6px 8px 0; background: #10100c; border-bottom: 2px solid #6b5a22; }
+.bbs-tab { font-family: Verdana, sans-serif; font-size: 13px; padding: 6px 14px; background: #2a2414; color: #b9a46a; border: 1px solid #6b5a22; border-bottom: 0; border-radius: 6px 6px 0 0; }
+.bbs-tab.active { background: #f0c64a; color: #1a1606; font-weight: bold; }
+.bbs-note { font-family: 'Courier New', monospace; color: #b9a46a; font-size: 13px; margin: 8px 10px; }
+.bbs-market, .bbs-profile { padding: 4px 10px 12px; font-family: Verdana, sans-serif; }
+.market-row { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid #2a2512; background: #16140d; margin-bottom: 6px; }
+.market-row.owned { opacity: 0.6; }
+.market-info { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.market-info strong { color: #f0c64a; font-size: 15px; }
+.market-info span { color: #b4ab8a; font-size: 13px; }
+.market-buy { font-family: Verdana, sans-serif; font-size: 13px; padding: 7px 12px; background: #3a2f10; color: #f3dc9a; border: 1px solid #b39446; white-space: nowrap; }
+.market-buy:hover:not(:disabled) { background: #f0c64a; color: #1a1606; }
+.profile-card { border: 1px solid #6b5a22; background: #16140d; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.profile-name { color: #7fb0e0; font-weight: bold; font-size: 18px; }
+.profile-title { font-family: var(--pixel); font-size: 30px; color: #f0c64a; letter-spacing: 2px; text-transform: uppercase; }
+.profile-sub { color: #b4ab8a; font-size: 13px; }
+.rep-bar { height: 10px; background: #2a2414; border: 1px solid #6b5a22; }
+.rep-fill { height: 100%; background: linear-gradient(90deg, #b39446, #f0c64a); }
+.bbs-h3 { color: #f3dc9a; font-size: 14px; margin: 12px 0 6px; text-transform: uppercase; }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.ach { border: 1px dashed #3a321a; padding: 8px; display: flex; flex-direction: column; gap: 3px; color: #6d6650; font-size: 12px; }
+.ach strong { font-size: 13px; }
+.ach.got { border-style: solid; border-color: #b39446; background: #221d0e; color: #d8cfa8; }
+.ach.got strong { color: #f0c64a; }
+
+/* --- random event banner + screen shake + sound toggle --- */
+.event-banner { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 9500; padding: 8px 18px; background: #2a1310; border: 1px solid #d46a58; color: #ffcdc2; font-family: var(--pixel); font-size: 22px; letter-spacing: 1px; box-shadow: 0 0 0 3px rgba(212, 106, 88, 0.15); animation: event-pulse 1s ease-in-out infinite; pointer-events: none; }
+@keyframes event-pulse { 50% { box-shadow: 0 0 0 7px rgba(212, 106, 88, 0.05); } }
+.desktop.shake, body.shake-den canvas { animation: shake 0.35s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes shake { 10%, 90% { transform: translate(-2px, 1px); } 20%, 80% { transform: translate(4px, -2px); } 30%, 50%, 70% { transform: translate(-6px, 2px); } 40%, 60% { transform: translate(6px, -1px); } }
+@media (prefers-reduced-motion: reduce) { .desktop.shake, body.shake-den canvas { animation: none; } }
+.mute-button { background: transparent; border: 1px solid var(--line-2); color: var(--text-2); font-size: 12px; padding: 2px 8px; letter-spacing: 1px; }

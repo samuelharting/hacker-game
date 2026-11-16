@@ -2,6 +2,7 @@
 // that mirror the game windows; click one to zoom in and use it for real.
 import * as THREE from 'three';
 import type { Action, GameState, WindowId } from '../contract';
+import { titleFor } from '../contract';
 import { Baker, canvasTexture, makeRenderer } from '../three/build';
 import { Screen, type ScreenId } from './screens';
 import { createGym, type Gym } from './gym';
@@ -328,6 +329,94 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   lamp.position.set(1.0, 1.25, -0.6);
   scene.add(lamp);
 
+  // ---------------- upgrades: the room levels up with you ----------------
+  // desk LED strip (first black-market buy), back-wall LED strip (3 buys or "operator"),
+  // a blinking server rack (0.3+ XMR or 2 buys), a framed title plaque (rep 3+).
+  const ledStripMat = new THREE.MeshBasicMaterial({ color: '#4f7cc4' });
+  const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.006, 0.006), ledStripMat);
+  ledStrip.position.set(0, 0.705, -0.02);
+  const wallStrip = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.016, 0.016), ledStripMat);
+  wallStrip.position.set(0, 2.25, -0.95);
+  const ledGlow = new THREE.PointLight('#4f7cc4', 0, 1.8, 2);
+  ledGlow.position.set(0, 0.55, 0.15);
+  const rack = new THREE.Group();
+  const rackBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.92, 0.4), new THREE.MeshLambertMaterial({ color: '#1d1f24' }));
+  rackBody.position.y = 0.46;
+  const rackLedTex = canvasTexture(64, 160, (ctx, w, h) => {
+    ctx.fillStyle = '#0b0c0f';
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 8; y < h; y += 14) {
+      ctx.fillStyle = '#23262c';
+      ctx.fillRect(4, y - 4, w - 8, 10);
+      for (let x = 10; x < w - 8; x += 9) {
+        ctx.fillStyle = Math.random() > 0.5 ? '#6cc0b4' : Math.random() > 0.5 ? '#d4ad4a' : '#1a1d22';
+        ctx.fillRect(x, y, 4, 3);
+      }
+    }
+  });
+  const rackFrontMat = new THREE.MeshBasicMaterial({ map: rackLedTex });
+  const rackFront = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.86), rackFrontMat);
+  rackFront.position.set(0, 0.46, 0.201);
+  rack.add(rackBody, rackFront);
+  rack.position.set(1.12, 0, -0.62);
+  rack.rotation.y = -0.5;
+  let plaqueTitle = '';
+  const plaqueCanvas = document.createElement('canvas');
+  plaqueCanvas.width = 256;
+  plaqueCanvas.height = 128;
+  const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+  plaqueTex.colorSpace = THREE.SRGBColorSpace;
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.21), new THREE.MeshLambertMaterial({ map: plaqueTex }));
+  plaque.position.set(-0.55, 1.75, -0.955);
+  const drawPlaque = (title: string, rep: number) => {
+    const c = plaqueCanvas.getContext('2d')!;
+    c.fillStyle = '#2b2416';
+    c.fillRect(0, 0, 256, 128);
+    c.strokeStyle = '#b39446';
+    c.lineWidth = 6;
+    c.strokeRect(6, 6, 244, 116);
+    c.fillStyle = '#b9a46a';
+    c.font = '16px "IBM Plex Mono", monospace';
+    c.fillText('UNDERCITY BBS CERTIFIED', 24, 36);
+    c.fillStyle = '#f0c64a';
+    c.font = '40px "VT323", monospace';
+    c.fillText(title.toUpperCase(), 24, 80);
+    c.fillStyle = '#8d8462';
+    c.font = '14px "IBM Plex Mono", monospace';
+    c.fillText(`rep ${rep}`, 24, 106);
+    plaqueTex.needsUpdate = true;
+  };
+  for (const o of [ledStrip, wallStrip, rack, plaque]) o.visible = false;
+  scene.add(ledStrip, wallStrip, ledGlow, rack, plaque);
+  let rackBlink = 0;
+  function updateUpgrades(s: GameState | null, dt: number) {
+    if (!s) return;
+    const buys = s.upgrades.length;
+    ledStrip.visible = buys >= 1;
+    wallStrip.visible = buys >= 3 || s.rep >= 6;
+    rack.visible = buys >= 2 || s.xmr >= 0.3;
+    plaque.visible = s.rep >= 3;
+    if (plaque.visible) {
+      const title = titleFor(s.rep);
+      if (title !== plaqueTitle) { plaqueTitle = title; drawPlaque(title, s.rep); }
+    }
+    if (ledStrip.visible || wallStrip.visible) {
+      const hot = s.trace > 70;
+      const hue = hot ? 0.01 : (0.55 + 0.08 * Math.sin(t * 0.4));
+      ledStripMat.color.setHSL(hue, hot ? 0.75 : 0.45, hot && Math.floor(t * 4) % 2 ? 0.2 : 0.42);
+      ledGlow.color.copy(ledStripMat.color);
+      ledGlow.intensity = ledStrip.visible ? 0.9 : 0;
+    } else ledGlow.intensity = 0;
+    if (rack.visible) {
+      rackBlink -= dt;
+      if (rackBlink <= 0) {
+        rackBlink = 0.18;
+        rackLedTex.offset.y = Math.random() > 0.5 ? 0 : 0.0625;
+        rackFrontMat.color.setScalar(0.75 + Math.random() * 0.25);
+      }
+    }
+  }
+
   // ---------------- state + interaction ----------------
   let mode: Mode = 'room';
   let syncNavFn: () => void = () => {};
@@ -635,6 +724,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     stripeMat.color.set(flip ? '#ff3030' : '#3060ff');
     stripeMat.opacity = policeOn ? 0.22 * pulse : 0;
     if (!reduced) stripesWall.position.z = 0.3 + Math.sin(t * 1.3) * 0.25;
+    updateUpgrades(s, dt);
     // webcam LED
     const camOn = !!s?.flags.webcam && Math.floor(t * 4) % 2 === 0;
     ledMat.color.set(camOn ? '#ff3b2e' : '#2a1512');

@@ -8,6 +8,8 @@ import { createMap } from './map';
 import { createDebrief } from './debrief';
 import { WindowManager, windowIds, windowMeta } from './windows';
 import { boot } from './boot';
+import { titleFor } from '../contract';
+import { createSound } from './sound';
 import { createBackdrop } from './backdrop';
 
 export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void) {
@@ -24,6 +26,12 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   camera.title = 'Webcam inactive';
   const relay = el('span', 'relay-status', '● RELAY ONLINE');
   tray.append(relay, el('span', 'tray-divider'), camera, el('span', 'camera-label', 'CAM'), clock);
+  queueMicrotask(() => {
+    if (!sound) return;
+    const mute = button(sound.muted ? 'sound off' : 'sound on', 'mute-button', () => { mute.textContent = sound.toggle() ? 'sound off' : 'sound on'; });
+    mute.title = 'Toggle sound';
+    tray.prepend(mute);
+  });
   const account = el('div', 'account-info');
   account.append(user, el('span', 'tray-divider'), balance);
   const roomButton = button('◱ room', 'room-button', () => window.dispatchEvent(new Event('undercity:room')));
@@ -57,6 +65,10 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   taskbar.append(launcher, dock, layoutTools, taskbarRight);
   const statusbar = el('div', 'desktop-status');
   statusbar.append(el('span', '', 'ALL CONNECTIONS ARE FICTIONAL'), el('span', '', 'YOUR MACHINE. YOUR CONSEQUENCES.'));
+  const eventBanner = el('div', 'event-banner');
+  eventBanner.hidden = true;
+  const sound = standalone ? null : createSound();
+  let lastTrace = 0;
   const toast = el('div', 'toast');
   toast.setAttribute('role', 'status');
   toast.hidden = true;
@@ -67,7 +79,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     url.search = '';
     window.open(url, '_blank');
   }));
-  desktop.append(topbar, heading, workspace, statusbar, taskbar, focusBack, disconnected, toast, el('div', 'crt-overlay'), el('div', 'danger-vignette'));
+  desktop.append(topbar, eventBanner, heading, workspace, statusbar, taskbar, focusBack, disconnected, toast, el('div', 'crt-overlay'), el('div', 'danger-vignette'));
   root.append(desktop);
   const backdrop = standalone ? null : createBackdrop(desktop);
   const manager = new WindowManager(workspace, dock, popout, standalone);
@@ -100,7 +112,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   const selectors: Record<WindowId, (s: GameState) => unknown> = {
     terminal: s => s.terminal,
     ai: s => [s.chat, s.flags.aiOffline, s.flags.ghostOffline],
-    forum: s => s.forum,
+    forum: s => [s.forum, s.xmr, s.upgrades, s.rep, s.achievements, s.gigsSolved, s.gig],
     trace: s => [Math.floor(s.trace * 10), s.traceRate, s.jobPhase, s.objectives],
     map: s => [s.map, s.terminal.length],
     debrief: s => [s.debrief, s.jobPhase],
@@ -110,7 +122,20 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     if (!state) return;
     const s = state;
     const handle = s.handle.startsWith('@') ? s.handle : `@${s.handle}`;
-    if (user.textContent !== handle) user.textContent = handle;
+    const withTitle = `${handle} · ${titleFor(s.rep)}`;
+    if (user.textContent !== withTitle) user.textContent = withTitle;
+    eventBanner.hidden = !s.event;
+    if (s.event && eventBanner.textContent !== s.event) eventBanner.textContent = s.event;
+    if (s.trace - lastTrace >= 6) {
+      desktop.classList.remove('shake');
+      void desktop.offsetWidth;
+      desktop.classList.add('shake');
+      document.body.classList.remove('shake-den');
+      void document.body.offsetWidth;
+      document.body.classList.add('shake-den');
+    }
+    lastTrace = s.trace;
+    sound?.update(s);
     const amount = `${s.xmr.toFixed(3)} XMR`;
     if (balance.textContent !== amount) balance.textContent = amount;
     camera.classList.toggle('is-recording', s.flags.webcam === true);

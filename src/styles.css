@@ -365,7 +365,7 @@ h1, h2, h3, p { margin: 0; }
 
 /* desktop views layered with the den */
 .desktop.view-den { position: fixed; inset: 0; z-index: 2; background: transparent; pointer-events: none; }
-.desktop.view-den > :not(.toast) { visibility: hidden; }
+.desktop.view-den > :not(.toast):not(.event-banner) { visibility: hidden; }
 .desktop.view-den .backdrop-canvas { display: none; }
 .desktop.view-focus { position: fixed; inset: 0; z-index: 2; background: rgba(6, 8, 12, 0.8); animation: focus-in 220ms steps(4); }
 .desktop.view-focus .backdrop-canvas, .desktop.view-focus .desktop-heading, .desktop.view-focus .desktop-status, .desktop.view-focus .taskbar { display: none; }

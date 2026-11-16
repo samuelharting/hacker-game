@@ -1,6 +1,8 @@
 // Game engine. All state is fictional story data; commands are puzzle verbs
 // that only change this in-memory state.
 import type { Action, ChatMsg, DebriefItem, Engine, GameState, MapNode, TermLine } from '../contract';
+import { ACHIEVEMENTS, SHOP, titleFor } from '../contract';
+import { newGig, caesar } from './gigs';
 import { neonGymHosts, type Host } from './world';
 import { sidekickReply } from './sidekick';
 
@@ -22,6 +24,10 @@ export interface Internal {
   tvMsg: string | null;
   logsWiped: boolean;
   cmdsInside: number;
+  askedGhost: boolean;
+  eventCd: number; // seconds until the next random event can fire
+  eventLeft: number; // seconds the current event lasts
+  traceMul: number;
 }
 
 function freshState(): GameState {
@@ -81,6 +87,12 @@ function freshState(): GameState {
     debrief: null,
     flags: {},
     log: [],
+    rep: 0,
+    upgrades: [],
+    achievements: [],
+    gig: null,
+    gigsSolved: 0,
+    event: null,
   };
 }
 
@@ -99,6 +111,10 @@ function freshInternal(): Internal {
     tvMsg: null,
     logsWiped: false,
     cmdsInside: 0,
+    askedGhost: false,
+    eventCd: 30,
+    eventLeft: 0,
+    traceMul: 1,
   };
 }
 
@@ -123,6 +139,15 @@ export function createEngine(): Engine & { _internal(): Internal } {
     if (s.jobPhase === 'burned' || s.jobPhase === 'paid') return;
     s.trace = Math.min(100, s.trace + n);
   };
+  const has = (id: string) => s.upgrades.includes(id);
+  const unlock = (id: string) => {
+    if (s.achievements.includes(id)) return;
+    const a = ACHIEVEMENTS.find((x) => x.id === id);
+    if (!a) return;
+    s.achievements = [...s.achievements, id];
+    out(`[achievement unlocked] ${a.name}: ${a.text}`, 'ok');
+  };
+  const insideRate = () => INSIDE_RATE * (has('relay') ? 0.7 : 1);
   const objective = (id: string, done = true) => {
     s.objectives = s.objectives.map((o) => (o.id === id ? { ...o, done } : o));
   };
@@ -189,6 +214,17 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.forum = s.forum.map((p) => (p.id === JOB_ID ? { ...p, status: 'done' } : p));
     objective('out');
     out(`[payout] +${PAYOUT} XMR from leglday_larry`, 'ok');
+    const before = titleFor(s.rep);
+    const gain = 3 + (w.logsWiped ? 1 : 0) + (s.trace < 20 ? 1 : 0);
+    s.rep += gain;
+    out(`[rep] +${gain}  ·  you are now: ${titleFor(s.rep)}`, 'ok');
+    if (titleFor(s.rep) !== before) say({ from: 'sys', text: `board admin: congrats on the promotion, ${titleFor(s.rep)}. the black market tab is open to you now.` });
+    unlock('first');
+    if (w.logsWiped) unlock('clean');
+    if (!w.askedGhost) unlock('solo');
+    if (w.foundOnsite) unlock('onfoot');
+    if (s.trace < 20) unlock('quiet');
+    s.event = null;
     s.debrief = buildDebrief();
     // story beat
     s.flags = { ...s.flags, webcam: true };
@@ -205,6 +241,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
     w.connected = null;
     s.forum = s.forum.map((p) => (p.id === JOB_ID ? { ...p, status: 'done' } : p));
     out('!!! TRACE COMPLETE. relay severed. you got burned.', 'err');
+    unlock('burned');
+    s.event = null;
     say({ from: 'model', text: "we're burned. pull the plug. read the debrief, then hit reset and try a quieter route." });
     s.debrief = buildDebrief();
   }
@@ -274,8 +312,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
     out(`${w.connected ? w.connected.name : 'n0body@relay'}$ ${input}${viaGhost ? '   # ghost' : ''}`, 'in');
     const [cmd, ...rest] = input.split(/\s+/);
     const arg = rest.join(' ');
-    if (s.jobPhase === 'burned' && !['help', 'clear', 'reset'].includes(cmd)) {
-      out('relay is down. you are burned. type `reset`.', 'err');
+    if (s.jobPhase === 'burned' && !['help', 'clear', 'reset', 'retry', 'gig', 'shift', 'solve', 'shop', 'buy', 'rep', 'whoami', 'achievements'].includes(cmd)) {
+      out('relay is down. you are burned. type `retry`.', 'err');
       return;
     }
     if (w.connected) {
@@ -295,7 +333,9 @@ export function createEngine(): Engine & { _internal(): Internal } {
             'tv list | tv set "msg"   signage only',
             'logs / cleanup       view / wipe your log entries on this host',
             'disconnect           leave the host',
-            'status, whoami, clear, reset',
+            'gig / shift <n> / solve <text>   side gig: crack a caesar cipher for cash',
+            'shop / buy <item>    black market upgrades',
+            'status, whoami, rep, achievements, clear, retry, reset',
           ].join('\n'),
           'sys',
         );
@@ -309,8 +349,30 @@ export function createEngine(): Engine & { _internal(): Internal } {
         out('new identity loaded.', 'sys');
         return;
       case 'whoami':
-        out(`${s.handle}  wallet ${s.xmr.toFixed(3)} XMR`);
+      case 'rep':
+        out(`${s.handle}  ·  ${titleFor(s.rep)} (rep ${s.rep})  ·  wallet ${s.xmr.toFixed(3)} XMR`);
         return;
+      case 'achievements':
+        out(ACHIEVEMENTS.map((a) => `  [${s.achievements.includes(a.id) ? 'x' : ' '}] ${a.name.padEnd(16)} ${a.text}`).join('\n'));
+        return;
+      case 'shop':
+        out(SHOP.map((i) => `  ${i.id.padEnd(9)} ${i.price.toFixed(2)} XMR  ${has(i.id) ? '(owned) ' : ''}${i.name}: ${i.blurb}`).join('\n') + '\n  buy <id> to purchase.', 'sys');
+        return;
+      case 'buy':
+        return buy(arg);
+      case 'retry':
+        return retry();
+      case 'gig':
+        return startGig();
+      case 'shift': {
+        if (!s.gig) return out('no gig running. type `gig`.', 'warn');
+        const n = parseInt(arg, 10);
+        if (Number.isNaN(n)) return out('usage: shift <number>', 'err');
+        out(`shift ${n}: ${caesar(s.gig.cipher, -n)}`);
+        return;
+      }
+      case 'solve':
+        return solveGig(arg);
       case 'status':
         out(`job: ${s.activeJobId ?? 'none'}  phase: ${s.jobPhase}  trace: ${Math.round(s.trace)}%`);
         return;
@@ -340,6 +402,57 @@ export function createEngine(): Engine & { _internal(): Internal } {
       default:
         out(`${cmd}: command not found. try \`help\`.`, 'err');
     }
+  }
+
+  function buy(id: string) {
+    const item = SHOP.find((i) => i.id === id.trim());
+    if (!item) return out('buy: no such item. type `shop`.', 'err');
+    if (has(item.id)) return out(`you already own the ${item.name}.`, 'warn');
+    if (s.xmr < item.price) return out(`not enough XMR. ${item.name} costs ${item.price.toFixed(2)}, you have ${s.xmr.toFixed(3)}.`, 'err');
+    s.xmr = +(s.xmr - item.price).toFixed(3);
+    s.upgrades = [...s.upgrades, item.id];
+    out(`[black market] bought ${item.name}. ${item.blurb}`, 'ok');
+    unlock('shopper');
+    if (w.connected && item.id === 'relay') s.traceRate = insideRate();
+  }
+
+  function retry() {
+    if (s.jobPhase !== 'burned') return out('nothing to retry. you are not burned.', 'warn');
+    const id = s.activeJobId ?? JOB_ID;
+    w = freshInternal();
+    s.activeJobId = null;
+    s.trace = 0;
+    s.traceRate = 0;
+    s.jobPhase = 'idle';
+    s.debrief = null;
+    s.objectives = [];
+    s.log = [];
+    s.event = null;
+    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false };
+    s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'open' } : p));
+    out('new relay, new route. the contract is back on the board.', 'sys');
+    syncMap();
+  }
+
+  function startGig() {
+    if (w.connected) return out('finish what you are doing first.', 'warn');
+    s.gig = newGig(s.gigsSolved);
+    out(`[side gig] a dead drop showed up on the board. decode it for ${s.gig.reward.toFixed(2)} XMR:`, 'sys');
+    out(`    ${s.gig.cipher}`, 'warn');
+    out(`    hint: ${s.gig.hint}   ·   try: shift <n>, then: solve <plain text>`, 'sys');
+  }
+
+  function solveGig(answer: string) {
+    if (!s.gig) return out('no gig running. type `gig`.', 'warn');
+    const want = s.gig.plain.toLowerCase().replace(/[^a-z ]/g, '').trim();
+    const got = answer.toLowerCase().replace(/[^a-z ]/g, '').trim();
+    if (got !== want) return out('nope. that is not it. try a different shift.', 'err');
+    s.xmr = +(s.xmr + s.gig.reward).toFixed(3);
+    s.rep += 1;
+    s.gigsSolved += 1;
+    out(`[side gig] decoded. +${s.gig.reward.toFixed(2)} XMR, +1 rep (${titleFor(s.rep)}).`, 'ok');
+    s.gig = null;
+    if (s.gigsSolved >= 3) unlock('codebreaker');
   }
 
   function needJob(): boolean {
@@ -388,7 +501,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     }
     w.connected = h;
     s.jobPhase = 'inside';
-    s.traceRate = INSIDE_RATE;
+    s.traceRate = insideRate();
     out(`connected to ${h.name} (${h.ip})\n${h.banner}`, 'ok');
     if (h.connectTrace) {
       w.touchedCam = true;
@@ -413,7 +526,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
       writeLog(`login ok user=${user}`);
     } else {
       addTrace(8);
-      if (pass === 'admin123') w.trustedFakePass = true;
+      if (pass === 'admin123') { w.trustedFakePass = true; unlock('lied'); }
       out('access denied. (failed login logged)', 'err');
       writeLog(`login FAILED user=${user}`);
     }
@@ -425,17 +538,18 @@ export function createEngine(): Engine & { _internal(): Internal } {
     const h = hostBy(q || w.connected?.ip || '');
     if (!h || !visible(h) || h.access !== 'login') return out('crack: no login service found there.', 'err');
     w.usedCrack = true;
-    addTrace(28);
-    out(`brute-forcing ${h.name}... 1,204 attempts... 3,880 attempts...`, 'warn');
+    const cost = has('cracker') ? 14 : 28;
+    addTrace(cost);
+    out(`brute-forcing ${h.name}... 1,204 attempts... 3,880 attempts...${has('cracker') ? '  (faster cracker)' : ''}`, 'warn');
     if (h.id === 'gw') {
-      out('lockout triggered after 5 failed attempts. gateway now blocking you for 10 min. (trace +28)', 'err');
+      out('lockout triggered after 5 failed attempts. gateway now blocking you for 10 min. (trace +${cost})', 'err');
       return;
     }
     w.authed.add(h.id);
     w.connected = h;
     s.jobPhase = 'inside';
-    s.traceRate = INSIDE_RATE;
-    out(`cracked: ${h.user} / ${h.pass}   (that was LOUD. trace +28)`, 'ok');
+    s.traceRate = insideRate();
+    out(`cracked: ${h.user} / ${h.pass}   (that was LOUD. trace +${cost})`, 'ok');
     if (h.id === 'sign') objective('creds');
     writeLog(`3880 failed logins then success user=${h.user}`);
     syncMap();
@@ -495,7 +609,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     const h = w.connected;
     if (!h) return out('connect to a host first.', 'err');
     if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied.', 'err');
-    if (h.id !== 'sign') return out('nothing worth wiping here. the logs that matter are on signage-ctl.', 'warn');
+    if (h.id !== 'sign' && !(has('scrubber') && w.authed.has('sign'))) return out('nothing worth wiping here. the logs that matter are on signage-ctl.', 'warn');
     s.log = [];
     w.logsWiped = true;
     out('your entries wiped from signage-ctl logs.', 'ok');
@@ -539,6 +653,39 @@ export function createEngine(): Engine & { _internal(): Internal } {
     }
   }
 
+  // ---- random events while you're inside a target --------------------
+  function tickEvents(dt: number) {
+    if (w.eventLeft > 0) {
+      w.eventLeft -= dt;
+      if (w.eventLeft <= 0) {
+        w.traceMul = 1;
+        s.event = null;
+      }
+      return;
+    }
+    w.eventCd -= dt;
+    if (w.eventCd > 0) return;
+    w.eventCd = 25 + Math.random() * 25;
+    const roll = Math.random();
+    if (roll < 0.4) {
+      s.event = 'ADMIN ONLINE: someone just logged into their console. trace x2 for 10s.';
+      w.traceMul = 2;
+      w.eventLeft = 10;
+      out('!! admin session detected on the target. keep your head down.', 'warn');
+    } else if (roll < 0.7) {
+      s.event = 'POWER FLICKER: their side browned out. session hiccup.';
+      w.eventLeft = 4;
+      addTrace(4);
+      out('!! power flicker on their side. your session stuttered. (trace +4)', 'warn');
+    } else {
+      s.event = 'RIVAL PING: -r is poking at your relay.';
+      w.eventLeft = 5;
+      addTrace(6);
+      say({ from: 'sys', text: 'unknown_sender: knock knock. -r' });
+      out('!! someone pinged your relay from outside. (trace +6)', 'err');
+    }
+  }
+
   // ---- dispatch ------------------------------------------------------
   function dispatch(a: Action) {
     switch (a.type) {
@@ -547,6 +694,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
         break;
       case 'chat': {
         say({ from: 'you', text: a.input });
+        if (s.activeJobId) w.askedGhost = true;
         const r = sidekickReply(a.input, { state: s, w });
         for (const c of r.run) runCommand(c, true);
         if (r.trace) addTrace(r.trace);
@@ -560,6 +708,9 @@ export function createEngine(): Engine & { _internal(): Internal } {
       case 'onsite':
         onsite(a.event);
         break;
+      case 'buy':
+        buy(a.id);
+        break;
       case 'tick': {
         if (webcamTimer > 0) {
           webcamTimer -= a.dt;
@@ -567,7 +718,10 @@ export function createEngine(): Engine & { _internal(): Internal } {
         }
         if (s.traceRate > 0 && s.jobPhase === 'inside') {
           const before = Math.floor(s.trace);
-          s.trace = Math.min(100, s.trace + s.traceRate * a.dt);
+          const hadEvent = s.event;
+          tickEvents(a.dt);
+          s.trace = Math.min(100, s.trace + s.traceRate * w.traceMul * a.dt);
+          if (hadEvent !== s.event) { if (s.trace >= 100) burn(); break; }
           if (s.trace >= 100) burn();
           else if (Math.floor(s.trace) === before && webcamTimer <= 0) return; // nothing visible changed
         } else if (webcamTimer <= 0) {

@@ -58,6 +58,46 @@ export interface GameState {
   debrief: DebriefItem[] | null;
   flags: Record<string, boolean>;
   log: string[]; // target-side log lines the player can wipe
+  rep: number; // reputation points; title derives from it
+  upgrades: string[]; // black-market items owned (ids)
+  achievements: string[]; // unlocked achievement ids
+  gig: { cipher: string; plain: string; shift: number; hint: string; reward: number } | null; // active side gig puzzle
+  gigsSolved: number;
+  event: string | null; // current random event banner text
+}
+
+export interface ShopItem { id: string; name: string; price: number; blurb: string }
+export const SHOP: ShopItem[] = [
+  { id: 'relay', name: 'quiet relay', price: 0.2, blurb: 'trace builds 30% slower while you are inside a target.' },
+  { id: 'cracker', name: 'faster cracker', price: 0.15, blurb: 'the crack command costs half the trace.' },
+  { id: 'ghost2', name: 'ghost v2 weights', price: 0.25, blurb: "ghost stops making things up and gives sharper hints." },
+  { id: 'scrubber', name: 'log scrubber', price: 0.1, blurb: 'cleanup works from any host you are logged into.' },
+];
+
+export interface Achievement { id: string; name: string; text: string }
+export const ACHIEVEMENTS: Achievement[] = [
+  { id: 'first', name: 'first contract', text: 'finish any contract.' },
+  { id: 'clean', name: 'no fingerprints', text: 'finish with your log entries wiped.' },
+  { id: 'solo', name: 'no ghost needed', text: 'finish a contract without asking ghost anything.' },
+  { id: 'lied', name: 'trust issues', text: 'use a password ghost made up.' },
+  { id: 'onfoot', name: 'on foot', text: 'find the password in person.' },
+  { id: 'burned', name: 'burned', text: 'let the trace hit 100%.' },
+  { id: 'codebreaker', name: 'codebreaker', text: 'solve 3 side-gig ciphers.' },
+  { id: 'shopper', name: 'kitted out', text: 'buy something on the black market.' },
+  { id: 'quiet', name: 'whisper', text: 'finish a contract under 20% trace.' },
+];
+
+export const TITLES: { min: number; title: string }[] = [
+  { min: 0, title: 'script kiddie' },
+  { min: 3, title: 'lurker' },
+  { min: 6, title: 'operator' },
+  { min: 10, title: 'ghost hand' },
+  { min: 16, title: 'legend' },
+];
+export function titleFor(rep: number): string {
+  let t = TITLES[0].title;
+  for (const x of TITLES) if (rep >= x.min) t = x.title;
+  return t;
 }
 
 // Actions the UI sends to the engine.
@@ -67,6 +107,7 @@ export type Action =
   | { type: 'takeJob'; id: string }
   | { type: 'tick'; dt: number }
   | { type: 'onsite'; event: 'start' | 'foundNote' | 'busted' | 'leave' }
+  | { type: 'buy'; id: string }
   | { type: 'reset' };
 
 export interface Engine {

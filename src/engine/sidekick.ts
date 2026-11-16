@@ -21,11 +21,20 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
   const signAuthed = w.authed.has('sign');
   const quoted = raw.match(/["“](.+?)["”]/)?.[1];
 
+  // side gigs + shop work any time
+  if (has(t, 'gig', 'cipher', 'decode', 'dead drop')) {
+    if (!s.gig) return { text: "grabbing a dead drop off the board. it's a caesar cipher: every letter slid the same number of places. try shifts till it reads like english.", run: ['gig'], explain: 'caesar ciphers only have 25 possible keys, so you can just try them all. that is why real crypto uses huge key spaces.' };
+    return { text: `look at the hint: ${s.gig.hint}. run \`shift 1\`, \`shift 2\`... until it's english, then \`solve <the text>\`.`, run: [] };
+  }
+  if (has(t, 'shop', 'market', 'buy', 'upgrade')) {
+    return { text: "here's the black market list. the quiet relay is the best first buy, trust me.", run: ['shop'] };
+  }
+  if (s.jobPhase === 'paid') return { text: "job's done. lay low, do a side gig (`gig`), or hit the black market (`shop`).", run: [] };
+
   if (!s.activeJobId) {
-    if (s.jobPhase === 'paid') return { text: "that's all for tonight. lay low. more contracts unlock as your rep grows.", run: [] };
     return { text: 'no contract yet. open the board and take the neon gym job, it\'s an easy first one.', run: [] };
   }
-  if (s.jobPhase === 'burned') return { text: "we're burned. type `reset` and let's do it quieter.", run: [] };
+  if (s.jobPhase === 'burned') return { text: "we're burned. type `retry` and let's do it quieter.", run: [] };
 
   // hints
   if (has(t, 'help', 'what next', "what's next", 'whats next', 'hint', 'stuck', 'what now', 'what do i do')) {
@@ -98,6 +107,9 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
     }
     if (w.readNotes) {
       return { text: 'signage-ctl is user `signage`, pass `Pump1tUp!`. it was in notes.txt on the front desk pc.', run: [] };
+    }
+    if (s.upgrades.includes('ghost2')) {
+      return { text: "honestly? i don't know it yet, and i'm not going to guess. check the front desk pc's share, staff love writing passwords down.", run: [] };
     }
     return {
       text: "pretty sure it's `admin` / `admin123`. that's what these signage boxes ship with.",
