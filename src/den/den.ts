@@ -9,6 +9,7 @@ import { CANVAS_TEXT, appSettings } from '../ui/settings';
 import { createGym, type Gym } from './gym';
 import { createGarage } from './garage';
 import { hintClearance } from './hintClear';
+import { DM_GLOW_T, dmGlow } from './phoneGlow';
 
 export interface DenHost {
   /** Show one real window full-size over the room. Returns false if it's popped out. */
@@ -728,8 +729,27 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.135), phoneScreenMat);
   phoneScreen.rotation.x = -Math.PI / 2;
   phoneScreen.position.y = 0.0065;
-  phone.add(phoneBody, phoneScreen);
-  const PHONE_AT = new THREE.Vector3(-0.62, 0.768, -0.1);
+  // short screen glow when a DM lands: one additive halo, drawn only while it glows
+  const phoneGlowMat = new THREE.MeshBasicMaterial({
+    map: canvasTexture(64, 64, (ctx, w, h) => {
+      const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(160,196,255,1)');
+      g.addColorStop(0.45, 'rgba(127,163,220,0.55)');
+      g.addColorStop(1, 'rgba(127,163,220,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }),
+    transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const phoneGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.3), phoneGlowMat);
+  phoneGlow.rotation.x = -Math.PI / 2;
+  phoneGlow.position.y = 0.008;
+  phoneGlow.visible = false;
+  phone.add(phoneBody, phoneScreen, phoneGlow);
+  // a bit bigger than life so it reads from the chair (it was easy to miss)
+  const PHONE_SCALE = 1.35;
+  phone.scale.setScalar(PHONE_SCALE);
+  const PHONE_AT = new THREE.Vector3(-0.62, 0.762 + 0.006 * PHONE_SCALE, -0.1);
   phone.position.copy(PHONE_AT);
   phone.rotation.y = 0.35;
   let phoneCount = -1;
@@ -780,6 +800,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   scene.add(phone, dawn, plant);
   let dawnK = 0;
   let buzzT = 0;
+  let glowT = 0;
   let lastDmKey: string | null = null;
   let lifeDone = 0;
   let lifeTotal = 1;
@@ -795,7 +816,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       else if (p.status === 'open') { lifeOpen++; key += p.id + ','; }
     }
     const idle = !s.activeJobId || s.jobPhase === 'paid';
-    if (lastDmKey !== null && key !== lastDmKey && idle && lifeOpen && key.length > lastDmKey.length) buzzT = 1.6;
+    if (lastDmKey !== null && key !== lastDmKey && idle && lifeOpen && key.length > lastDmKey.length) { buzzT = 1.6; glowT = DM_GLOW_T; }
     lastDmKey = key;
   }
   function updateLife(s: GameState | null, dt: number) {
@@ -828,6 +849,11 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       phone.position.copy(PHONE_AT);
       phoneScreenMat.color.setScalar(dms ? 0.75 : 1);
     }
+    // the glow is light, not motion, so it plays under reduced motion too
+    if (glowT > 0) glowT = Math.max(0, glowT - dt);
+    phoneGlowMat.opacity = dmGlow(glowT);
+    phoneGlow.visible = phoneGlowMat.opacity > 0.005;
+    if (phoneGlow.visible) phoneScreenMat.color.setScalar(1);
   }
 
   // ---------------- state + interaction ----------------
@@ -1187,6 +1213,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     if (introDm) return;
     introDm = true;
     buzzT = 1.6; // the phone's own arrival buzz
+    glowT = DM_GLOW_T;
     const post = state?.forum.find((p) => p.status === 'open');
     if (!post) return;
     captionEl.textContent = '';
@@ -1337,7 +1364,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   }
   raf = requestAnimationFrame(frame);
   setMode('room');
-  if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; }, get laptopMap() { return laptopMap; }, renderer, get life() { return { dawn: dawnK, phone: phoneCount, buzzing: buzzT > 0, plant: leaves.scale.y }; }, lifeProps: [phone, dawn, plant], toggleLaptop: () => toggleLaptop() };
+  if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; }, get laptopMap() { return laptopMap; }, renderer, get life() { return { dawn: dawnK, phone: phoneCount, buzzing: buzzT > 0, glow: phoneGlowMat.opacity, plant: leaves.scale.y }; }, lifeProps: [phone, dawn, plant], toggleLaptop: () => toggleLaptop() };
 
   return {
     intro: () => startIntro(),
