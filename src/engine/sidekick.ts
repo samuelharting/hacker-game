@@ -33,9 +33,10 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
   if (s.jobPhase === 'paid') return { text: "job's done. lay low, do a side gig (`gig`), or hit the black market (`shop`).", run: [] };
 
   if (!s.activeJobId) {
-    return { text: 'no contract yet. open the board and take the neon gym job, it\'s an easy first one.', run: [] };
+    return { text: s.forum.some((p) => p.id === 'neon-gym' && p.status === 'open') ? 'no contract yet. open the board and take the neon gym job, it\'s an easy first one.' : 'no contract yet. check the board.', run: [] };
   }
   if (s.jobPhase === 'burned') return { text: "we're burned. type `retry` and let's do it quieter.", run: [] };
+  if (w.mission) return investigationReply(t, s, w);
 
   // hints
   if (has(t, 'help', 'what next', "what's next", 'whats next', 'hint', 'stuck', 'what now', 'what do i do')) {
@@ -197,4 +198,22 @@ export function whyFor(run: string[]): string {
     if (run.some((c) => c.split(/\s+/)[0] === verb)) return WHY[verb];
   }
   return 'quickest way to get the answer.';
+}
+
+/** ghost during an investigation (toolkit triage is handled by copilot.ts before this). */
+function investigationReply(t: string, s: GameState, w: Internal): SidekickReply {
+  const m = w.mission!;
+  if (has(t, 'accuse', 'who did', 'culprit', 'who is it', "who's behind", 'name them', 'who was it')) {
+    return { text: `i can point at data, you make the call. when the evidence holds up: \`accuse <name>\`. suspects: ${m.suspects.join(', ')}. we have ${w.found.size}/${m.clues.length} clues.`, run: [] };
+  }
+  if (has(t, 'evidence', 'notes', 'what do we have', 'what have we', 'so far', 'recap')) {
+    return { text: 'here is the case board.', run: ['evidence'], why: 'see what we have before we dig more.' };
+  }
+  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) return { text: m.hint(w.found), run: [] };
+  if (has(t, 'scan', 'recon', 'map', 'hosts', 'network')) return { text: 'scanning their side.', run: ['scan -sV'], why: "map what's there and what it runs before touching anything.", explain: 'version scans tell you which software (and which bugs) you are dealing with. defenders run the same scan to keep an inventory.' };
+  if (has(t, 'case file', 'brief', 'files', 'look around', 'what did they send', 'cases')) {
+    return { text: 'listing what the client sent us.', run: [`ls -la cases/${m.id}`], why: 'start with what the client handed over.' };
+  }
+  if (has(t, 'disconnect', 'leave', 'get out', 'bail', 'log off')) return { text: 'closing the session.', run: ['disconnect'] };
+  return { text: `point me at something: "find the weird rows in <file>", "check the capture for creds", "decode the base64 in <file>". or ask for a hint.`, run: [] };
 }

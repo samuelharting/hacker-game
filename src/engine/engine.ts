@@ -9,6 +9,8 @@ import { parseScanArgs, scanReport } from './scanner';
 import { filterPackets, followStream } from './pcap';
 import { neonGuestCapture, pcapNode } from './captures';
 import { resolve, type Packet } from './shell';
+import { INVESTIGATIONS } from './missions';
+import type { ClueEvent, Investigation } from './missions/types';
 
 /** Verbs the real-model ghost may run. Every pipe stage is checked. No reset/buy/tv/cleanup/accuse. */
 export const AI_VERBS = [...SHELL_COMMANDS, 'scan', 'nmap', 'connect', 'login', 'disconnect', 'logs', 'status'];
@@ -50,6 +52,9 @@ export interface Internal {
   lastSlip: CopilotReply | null;
   ghostSlips: number;
   caughtSlips: number;
+  mission: Investigation | null; // null = the neon gym job
+  found: Set<string>; // investigation clues found
+  accused: string | null;
   relay: VFS; // your own box
   cwd: Record<string, string>; // per host id ('relay' = your box)
   fsCache: Record<string, VFS>; // built lazily per host
@@ -89,15 +94,7 @@ function freshState(): GameState {
         difficulty: 1,
         status: 'open',
       },
-      {
-        id: 'smart-home',
-        handle: 'quiet_neighbor',
-        title: 'smart home // the lights next door never turn off',
-        body: 'locked until you have rep.',
-        payoutXmr: 0.9,
-        difficulty: 2,
-        status: 'locked',
-      },
+      ...INVESTIGATIONS.map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
       {
         id: 'rival',
         handle: '???',
@@ -123,9 +120,12 @@ function freshState(): GameState {
   };
 }
 
-function freshInternal(): Internal {
+function freshInternal(hosts: Host[] = neonGymHosts()): Internal {
   return {
-    hosts: neonGymHosts(),
+    hosts,
+    mission: null,
+    found: new Set(),
+    accused: null,
     connected: null,
     authed: new Set(),
     scanned: false,
@@ -175,7 +175,9 @@ export function createEngine(): Engine & { _internal(): Internal } {
   };
 
   // ---- helpers -------------------------------------------------------
+  let capture: string[] | null = null; // collects output while a mission command runs (clue matching)
   const out = (text: string, kind: TermLine['kind'] = 'out') => {
+    capture?.push(text);
     s.terminal = [...s.terminal, ...text.split('\n').map((t) => ({ text: t, kind }))].slice(-400);
   };
   const say = (m: ChatMsg) => {
@@ -193,7 +195,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.achievements = [...s.achievements, id];
     out(`[achievement unlocked] ${a.name}: ${a.text}`, 'ok');
   };
-  const insideRate = () => INSIDE_RATE * (has('relay') ? 0.7 : 1);
+  const insideRate = () => (w.mission?.traceInside ?? INSIDE_RATE) * (has('relay') ? 0.7 : 1);
   const objective = (id: string, done = true) => {
     s.objectives = s.objectives.map((o) => (o.id === id ? { ...o, done } : o));
   };
@@ -205,6 +207,15 @@ export function createEngine(): Engine & { _internal(): Internal } {
     !h.hiddenUntil || (h.hiddenUntil === 'scan' && w.scanned) || (h.hiddenUntil === 'signage' && w.scannedSignage);
 
   const syncMap = () => {
+    if (w.mission) {
+      const nodes: MapNode[] = [{ id: 'you', label: 'you (relay)', kind: 'you', discovered: true, owned: true, links: [] }];
+      for (const h of w.hosts) {
+        if (!visible(h)) continue;
+        nodes.push({ id: h.id, label: `${h.name} ${h.ip}`, kind: h.kind, discovered: true, owned: w.authed.has(h.id) || (h.access === 'open' && w.connected?.id === h.id), links: ['you'] });
+      }
+      s.map = nodes;
+      return;
+    }
     const nodes: MapNode[] = [
       { id: 'you', label: 'you (parking lot)', kind: 'you', discovered: true, owned: true, links: s.activeJobId ? ['gw'] : [] },
     ];
@@ -236,10 +247,24 @@ export function createEngine(): Engine & { _internal(): Internal } {
   function takeJob(id: string) {
     const post = s.forum.find((p) => p.id === id);
     if (!post || post.status !== 'open') return;
-    if (s.activeJobId) return;
+    if (s.activeJobId && s.jobPhase !== 'paid' && s.jobPhase !== 'burned') return;
+    const def = INVESTIGATIONS.find((m) => m.id === id) ?? null;
+    // fresh per-job state; your relay box keeps its files between jobs
+    const relay = w.relay;
+    w = freshInternal(def ? def.hosts() : neonGymHosts());
+    w.relay = relay;
+    w.mission = def;
+    s.trace = 0;
+    s.traceRate = 0;
+    s.debrief = null;
+    s.log = [];
+    s.event = null;
+    s.pcap = null;
+    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, caseBlown: false };
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'taken' } : p));
     s.activeJobId = id;
     s.jobPhase = 'briefed';
+    if (def) return takeInvestigation(def, post.title);
     s.objectives = [
       { id: 'recon', text: 'map the guest network', done: false },
       { id: 'creds', text: 'get into the signage controller', done: false },
@@ -257,25 +282,84 @@ export function createEngine(): Engine & { _internal(): Internal } {
     syncMap();
   }
 
+  function takeInvestigation(def: Investigation, title: string) {
+    s.objectives = [...def.objectives.map((o) => ({ ...o, done: false })), { id: 'accuse', text: 'name the culprit (`accuse <name>`)', done: false }];
+    out(`[contract accepted] ${title}`, 'ok');
+    for (const l of def.intro) out(l, 'sys');
+    w.relay = { ...w.relay, ...def.caseFiles() };
+    say({ from: 'model', text: def.ghostIntro });
+    syncMap();
+  }
+
+  /** Every command (and viewer click) during an investigation is checked against the clue list. */
+  function checkClues(e: ClueEvent) {
+    const m = w.mission;
+    if (!m || s.jobPhase === 'paid' || s.jobPhase === 'burned') return;
+    for (const c of m.clues) {
+      if (w.found.has(c.id) || !c.match(e)) continue;
+      w.found.add(c.id);
+      out(`[evidence] ${c.note}`, 'ok');
+      objective(c.id);
+    }
+  }
+
+  function doEvidence() {
+    const m = w.mission;
+    if (!m) return out('no investigation running.', 'warn');
+    out([`case notes: ${m.post.title}`, ...m.clues.map((c) => `  [${w.found.has(c.id) ? 'x' : ' '}] ${w.found.has(c.id) ? c.note : '???'}`), `suspects: ${m.suspects.join(', ')}`, w.found.size ? '' : 'nothing yet. dig.'].filter(Boolean).join('\n'), 'sys');
+  }
+
+  function doAccuse(name: string) {
+    const m = w.mission;
+    if (!m) return out('accuse: nobody to accuse on this job.', 'warn');
+    if (s.jobPhase === 'paid' || s.jobPhase === 'burned') return out('this case is closed.', 'warn');
+    const who = name.trim().toLowerCase().replace(/^@/, '');
+    if (!who) return out(`usage: accuse <name>   suspects: ${m.suspects.join(', ')}`, 'err');
+    if (!m.suspects.includes(who)) return out(`accuse: "${who}" isn't on the suspect list (${m.suspects.join(', ')}).`, 'err');
+    const missing = m.required.filter((id) => !w.found.has(id));
+    if (who === m.culprit && missing.length) {
+      addTrace(6);
+      return out(`${m.post.handle}: "${who}? maybe. but i can't take that to anyone without proof." (${missing.length} key piece${missing.length > 1 ? 's' : ''} of evidence missing. type \`evidence\`.) trace +6`, 'warn');
+    }
+    w.accused = who;
+    if (who === m.culprit) {
+      objective('accuse');
+      for (const l of m.winText) out(l, 'ok');
+      return finishJob();
+    }
+    for (const l of m.wrongText(who)) out(l, 'err');
+    s.flags = { ...s.flags, caseBlown: true };
+    burn(true);
+  }
+
   function finishJob() {
+    const m = w.mission;
+    const id = s.activeJobId;
+    const post = s.forum.find((p) => p.id === id);
+    const pay = m ? m.payout : PAYOUT;
     s.jobPhase = 'paid';
     s.traceRate = 0;
-    s.xmr = +(s.xmr + PAYOUT).toFixed(3);
-    s.forum = s.forum.map((p) => (p.id === JOB_ID ? { ...p, status: 'done' } : p));
-    objective('out');
-    out(`[payout] +${PAYOUT} XMR from leglday_larry`, 'ok');
+    w.connected = null;
+    s.xmr = +(s.xmr + pay).toFixed(3);
+    s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'done' } : p));
+    if (!m) objective('out');
+    out(`[payout] +${pay} XMR from ${post?.handle ?? 'the client'}`, 'ok');
     const before = titleFor(s.rep);
-    const gain = 3 + (w.logsWiped ? 1 : 0) + (s.trace < 20 ? 1 : 0);
+    const gain = m ? m.rep + (s.trace < 30 ? 1 : 0) + (w.caughtSlips ? 1 : 0) : 3 + (w.logsWiped ? 1 : 0) + (s.trace < 20 ? 1 : 0);
     s.rep += gain;
     out(`[rep] +${gain}  ·  you are now: ${titleFor(s.rep)}`, 'ok');
     if (titleFor(s.rep) !== before) say({ from: 'sys', text: `board admin: congrats on the promotion, ${titleFor(s.rep)}. the black market tab is open to you now.` });
     unlock('first');
-    if (w.logsWiped) unlock('clean');
     if (!w.askedGhost) unlock('solo');
-    if (w.foundOnsite) unlock('onfoot');
     if (s.trace < 20) unlock('quiet');
+    if (!m) {
+      if (w.logsWiped) unlock('clean');
+      if (w.foundOnsite) unlock('onfoot');
+    }
     s.event = null;
-    s.debrief = buildDebrief();
+    s.debrief = m ? m.debrief({ found: w.found, win: true, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : buildDebrief();
+    unlockPosts();
+    if (m) return;
     // story beat
     s.flags = { ...s.flags, webcam: true };
     webcamTimer = 7;
@@ -285,16 +369,23 @@ export function createEngine(): Engine & { _internal(): Internal } {
     }, 2500);
   }
 
-  function burn() {
+  function burn(wrongCall = false) {
+    const m = w.mission;
     s.jobPhase = 'burned';
     s.traceRate = 0;
     w.connected = null;
-    s.forum = s.forum.map((p) => (p.id === JOB_ID ? { ...p, status: 'done' } : p));
-    out('!!! TRACE COMPLETE. relay severed. you got burned.', 'err');
-    unlock('burned');
+    s.forum = s.forum.map((p) => (p.id === s.activeJobId ? { ...p, status: 'done' } : p));
+    if (m && !wrongCall) for (const l of m.burnText) out(l, 'err');
+    else if (!m) out('!!! TRACE COMPLETE. relay severed. you got burned.', 'err');
+    if (!wrongCall) unlock('burned');
     s.event = null;
-    say({ from: 'model', text: "we're burned. pull the plug. read the debrief, then hit reset and try a quieter route." });
-    s.debrief = buildDebrief();
+    say({ from: 'model', text: wrongCall ? "wrong name. the real one heard us coming. read the debrief, then `retry`." : "we're burned. pull the plug. read the debrief, then `retry` and try a quieter route." });
+    s.debrief = m ? m.debrief({ found: w.found, win: false, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : buildDebrief();
+  }
+
+  /** Contracts open up as your rep grows. */
+  function unlockPosts() {
+    s.forum = s.forum.map((p) => (p.status === 'locked' && p.minRep !== undefined && s.rep >= p.minRep ? { ...p, status: 'open' } : p));
   }
 
   function buildDebrief(): DebriefItem[] {
@@ -361,6 +452,18 @@ export function createEngine(): Engine & { _internal(): Internal } {
 
   // ---- terminal ------------------------------------------------------
   function runCommand(raw: string, viaGhost = false): void {
+    if (!w.mission) return runInner(raw, viaGhost);
+    const host = w.connected?.id ?? null;
+    capture = [];
+    runInner(raw, viaGhost);
+    const text = capture.slice(1).join('\n'); // skip the echoed prompt line
+    capture = null;
+    const noise = w.mission.noisy?.(raw.trim(), host) ?? 0;
+    if (noise) addTrace(noise);
+    checkClues({ line: raw.trim(), out: text, host, ok: true });
+  }
+
+  function runInner(raw: string, viaGhost: boolean): void {
     const input = raw.trim();
     if (!input) return;
     out(`${w.connected ? w.connected.name : 'n0body@relay'}$ ${input}${viaGhost ? '   # ghost' : ''}`, 'in');
@@ -448,6 +551,12 @@ export function createEngine(): Engine & { _internal(): Internal } {
       case 'status':
         out(`job: ${s.activeJobId ?? 'none'}  phase: ${s.jobPhase}  trace: ${Math.round(s.trace)}%`);
         return;
+      case 'accuse':
+        return doAccuse(arg);
+      case 'evidence':
+      case 'case':
+      case 'notes':
+        return doEvidence();
       case 'wireshark':
       case 'sharkfin':
         return arg ? shell(`pcap read ${arg}`) : out(s.pcap ? 'viewer already open. `pcap filter <expr>`, `pcap follow <n>`, `pcap close`.' : 'usage: wireshark <file.pcap>', s.pcap ? 'sys' : 'err');
@@ -521,6 +630,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     if (got !== want) return out('nope. that is not it. try a different shift.', 'err');
     s.xmr = +(s.xmr + s.gig.reward).toFixed(3);
     s.rep += 1;
+    unlockPosts();
     s.gigsSolved += 1;
     out(`[side gig] decoded. +${s.gig.reward.toFixed(2)} XMR, +1 rep (${titleFor(s.rep)}).`, 'ok');
     s.gig = null;
@@ -549,7 +659,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     } else {
       w.scanned = true;
       pool = w.hosts.filter((h) => h.hiddenUntil !== 'signage');
-      range = '10.0.7.0/24';
+      range = w.mission?.subnet ?? '10.0.7.0/24';
     }
     let hosts = pool;
     let ips = fromSign ? 4 : 256;
@@ -639,6 +749,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     // what the player looked at: a packet with a password in it counts as finding the creds
     const pk = s.pcap.packets;
     const seen = op === 'select' ? pk.filter((p) => p.n === s.pcap!.selected) : op === 'follow' && s.pcap.follow !== null ? pk.filter((p) => p.stream === s.pcap!.follow) : [];
+    if (seen.length) checkClues({ line: '', out: seen.map((p) => `${p.src} > ${p.dst} ${p.info}\n${p.payload ?? ''}`).join('\n'), host: w.connected?.id ?? null, ok: true });
     if (s.activeJobId === JOB_ID && seen.some((p) => /pass=Pump1tUp/.test(p.payload ?? ''))) {
       if (!w.readNotes) out('you spot it in plain text: user=signage pass=Pump1tUp! (urlencoded %21 = !)', 'ok');
       w.readNotes = true;
@@ -783,7 +894,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     out(`closed session to ${w.connected.name}.`, 'sys');
     w.connected = null;
     s.traceRate = 0;
-    if (s.activeJobId && w.tvMsg) {
+    if (s.activeJobId && !w.mission && w.tvMsg) {
       finishJob();
     } else if (s.activeJobId) {
       s.jobPhase = 'recon';
