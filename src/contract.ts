@@ -25,6 +25,8 @@ export interface ForumPost {
   payoutXmr: number;
   difficulty: 1 | 2 | 3 | 4 | 5;
   status: 'open' | 'taken' | 'done' | 'locked';
+  minRep?: number; // unlocks when rep reaches this
+  teaser?: boolean; // shown locked, not playable yet
 }
 
 export interface MapNode {

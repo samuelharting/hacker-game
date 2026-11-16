@@ -36,3 +36,16 @@ Targets are fictional villains or pranks only. No private homes, cameras or lock
 - Each mission is its own mini-game window (or a 3D on-site scene) launched from the contract. The terminal and ghost stay useful: ghost gives hints and sometimes gets it wrong.
 - Every mission has a trace or suspicion pressure, a payout, rep, and a debrief case file.
 - Missions unlock in order by rep. Side gigs and the shop fill the gaps.
+
+## AI-era cyber (what matters now)
+Jobs and tools should reflect how cyber works today, with AI on both sides:
+- **Prompt injection mission**: a villain company's AI support bot guards a discount/admin function. The player crafts inputs that get the bot to ignore its instructions (classic OWASP LLM01), all against an in-game simulated bot. The lesson covers input/output filtering and least privilege for AI agents.
+- **Leaked secrets**: an API key committed to a fake public code repo history (`git log -p` style viewer). The lesson covers secret scanning and key rotation.
+- **Cloud misconfig**: an open storage bucket listing on a fictional cloud. The lesson covers bucket policies and least privilege.
+- **MFA fatigue / deepfake voice awareness**: a story beat where the player is the target (the rival tries it on you). You spot the signs. The lesson covers number-matching MFA and verifying callers.
+- **AI-assisted triage**: ghost summarizes huge logs or captures, and the player must verify (ghost can hallucinate).
+
+## Real AI ghost (optional)
+- Ghost can run on a real LLM: DeepSeek's OpenAI-compatible API (`deepseek-chat`), with the key in a local gitignored `.env` (`DEEPSEEK_API_KEY`) and called through the Vite dev server proxy so the key never reaches the browser.
+- System prompt: ghost's persona plus the current game state (job, discovered hosts, files seen) plus the allowed toolkit commands. The model replies with an explanation plus a list of commands. The engine only executes commands from the in-game toolkit against in-memory data, and anything else is rejected.
+- If there's no key or an error, it falls back to the simulated ghost. A settings toggle switches between simulated and real AI. Add a token/cost counter so Sam sees usage.
