@@ -5,6 +5,7 @@ import { createBridge, type Bridge } from './ui/sync';
 import { windowIds } from './ui/windows';
 import { createDen, type Den } from './den/den';
 import './styles.css';
+import './personalities.css';
 
 // Dev/test only: drive animation with timers when the page is in a hidden pane (rAF is paused there).
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('timerloop')) {

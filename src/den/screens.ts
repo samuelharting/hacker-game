@@ -120,75 +120,126 @@ function drawTerminal(ctx: CanvasRenderingContext2D, w: number, h: number, s: Ga
   }
 }
 
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
 function drawChat(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState) {
-  header(ctx, w, 'GHOST', 'sidekick');
-  ctx.font = `25px ${FONT}`;
+  // encrypted-messenger look: navy, rounded bubbles, you on the right
+  ctx.fillStyle = '#0e131c';
+  ctx.fillRect(0, 0, w, h);
+  header(ctx, w, 'GHOST', 'encrypted');
+  const SANS = '"Inter", "Segoe UI", system-ui, sans-serif';
+  ctx.font = `24px ${SANS}`;
+  const maxW = w * 0.72;
   const msgs = s.chat.slice(-6);
-  const blocks: { who: string; lines: string[]; color: string }[] = [];
-  for (const m of msgs) {
-    const who = m.from === 'you' ? 'YOU' : m.from === 'model' ? 'GHOST' : 'SYS';
-    const color = m.from === 'you' ? '#a9a596' : m.from === 'model' ? BONE : AMBER;
-    blocks.push({ who, color, lines: wrap(ctx, m.text, w - 60) });
-  }
-  // lay out bottom-up
-  let y = h - 20;
-  for (let i = blocks.length - 1; i >= 0 && y > 60; i--) {
-    const b = blocks[i];
-    const bh = b.lines.length * 31 + 36;
-    y -= bh;
-    ctx.fillStyle = b.who === 'YOU' ? '#141a24' : '#111722';
-    ctx.fillRect(18, y, w - 36, bh - 8);
-    ctx.fillStyle = b.who === 'GHOST' ? BLUE : DIM;
-    ctx.fillRect(18, y, 3, bh - 8);
-    ctx.font = `29px ${PIXEL}`;
-    ctx.fillStyle = b.who === 'GHOST' ? BLUE : DIM;
-    ctx.fillText(b.who, 30, y + 22);
-    ctx.font = `25px ${FONT}`;
-    ctx.fillStyle = b.color;
-    b.lines.forEach((l, j) => ctx.fillText(l, 30, y + 52 + j * 31));
+  let y = h - 16;
+  for (let i = msgs.length - 1; i >= 0 && y > 50; i--) {
+    const m = msgs[i];
+    const lines = wrap(ctx, m.text, maxW - 28);
+    const bw = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 28);
+    const bh = lines.length * 29 + 16;
+    y -= bh + 10;
+    const mine = m.from === 'you';
+    const x = mine ? w - 18 - bw : m.from === 'model' ? 54 : (w - bw) / 2;
+    ctx.fillStyle = mine ? '#3e5f96' : m.from === 'model' ? '#1c2638' : '#2a1715';
+    roundRect(ctx, x, y, bw, bh, 16);
+    ctx.fill();
+    if (m.from === 'model') {
+      ctx.fillStyle = '#6f8fc0';
+      ctx.beginPath();
+      ctx.arc(32, y + bh - 14, 13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = mine ? '#f2f5fb' : m.from === 'model' ? '#e3e6ee' : '#e7b3a8';
+    lines.forEach((l, j) => ctx.fillText(l, x + 14, y + 30 + j * 29));
   }
 }
 
 function drawBoard(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState, t: number) {
+  // early-2000s BBS: striped banner, table rows, underlined amber links
+  ctx.fillStyle = '#10100c';
+  ctx.fillRect(0, 0, w, h);
   header(ctx, w, 'CONTRACTS', `${s.xmr.toFixed(3)} XMR`);
-  let y = 72;
-  for (const p of s.forum) {
-    ctx.font = `25px ${FONT}`;
-    ctx.fillStyle = p.status === 'locked' ? DIM : p.status === 'done' ? SAGE : p.status === 'taken' ? AMBER : BONE;
-    const title = p.title.length > 34 ? `${p.title.slice(0, 33)}…` : p.title;
-    ctx.fillText(title, 18, y);
-    ctx.font = `20px ${FONT}`;
-    ctx.fillStyle = DIM;
-    ctx.fillText(`@${p.handle}  ${'●'.repeat(p.difficulty)}  ${p.payoutXmr.toFixed(2)} XMR  ${p.status.toUpperCase()}`, 18, y + 30);
-    y += 72;
+  for (let x = -40; x < w; x += 20) {
+    ctx.fillStyle = (x / 20) % 2 === 0 ? '#1a1606' : '#15120a';
+    ctx.beginPath();
+    ctx.moveTo(x, 34); ctx.lineTo(x + 20, 34); ctx.lineTo(x + 60, 86); ctx.lineTo(x + 40, 86);
+    ctx.fill();
   }
-  // trace block
-  const ty = h - 120;
-  ctx.fillStyle = '#1a2130';
-  ctx.fillRect(18, ty, w - 36, 1);
-  ctx.font = `41px ${PIXEL}`;
-  ctx.fillStyle = s.trace > 70 ? RED : s.trace > 40 ? AMBER : BONE;
-  ctx.fillText(`TRACE ${String(Math.floor(s.trace)).padStart(2, '0')}%`, 18, ty + 36);
-  ctx.textAlign = 'right';
-  ctx.fillStyle = DIM;
-  ctx.fillText(s.jobPhase.toUpperCase(), w - 18, ty + 36);
+  ctx.font = `40px ${PIXEL}`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#5a2a00';
+  ctx.fillText('≡ THE UNDERCITY BBS ≡', w / 2 + 2, 74);
+  ctx.fillStyle = '#f0c64a';
+  ctx.fillText('≡ THE UNDERCITY BBS ≡', w / 2, 72);
   ctx.textAlign = 'left';
-  const segs = 30;
+  ctx.fillStyle = '#3a2f10';
+  ctx.fillRect(12, 92, w - 24, 26);
+  ctx.font = `bold 17px Verdana, sans-serif`;
+  ctx.fillStyle = '#f3dc9a';
+  ctx.fillText('THREAD', 20, 111);
+  ctx.fillText('REWARD', w - 150, 111);
+  let y = 124;
+  s.forum.forEach((p, i) => {
+    ctx.fillStyle = i % 2 ? '#16140d' : '#1b180f';
+    ctx.fillRect(12, y, w - 24, 62);
+    ctx.font = `20px Verdana, sans-serif`;
+    ctx.fillStyle = p.status === 'locked' ? '#6d6650' : p.status === 'done' ? '#86ab72' : '#f0c64a';
+    const title = p.title.length > 30 ? `${p.title.slice(0, 29)}…` : p.title;
+    ctx.fillText(title, 20, y + 26);
+    const tw = ctx.measureText(title).width;
+    ctx.fillRect(20, y + 30, tw, 2);
+    ctx.font = `16px Verdana, sans-serif`;
+    ctx.fillStyle = '#7fb0e0';
+    ctx.fillText(p.handle, 20, y + 52);
+    ctx.fillStyle = '#c9a227';
+    ctx.font = `20px ${FONT}`;
+    ctx.fillText(`${p.payoutXmr.toFixed(2)}`, w - 150, y + 26);
+    ctx.font = `15px Verdana, sans-serif`;
+    ctx.fillStyle = '#8d8462';
+    ctx.fillText(p.status.toUpperCase(), w - 150, y + 50);
+    y += 64;
+  });
+  // trace strip at the bottom (kept so the room still shows heat)
+  const ty = h - 64;
+  ctx.font = `34px ${PIXEL}`;
+  ctx.fillStyle = s.trace > 70 ? RED : s.trace > 40 ? AMBER : BONE;
+  ctx.fillText(`TRACE ${String(Math.floor(s.trace)).padStart(2, '0')}%`, 18, ty + 26);
+  const segs = 24;
   const filled = Math.round((s.trace / 100) * segs);
   for (let i = 0; i < segs; i++) {
     const on = i < filled;
-    const pulse = s.trace > 70 && on ? 0.6 + 0.4 * Math.sin(t * 8) : 1;
-    ctx.globalAlpha = on ? pulse : 1;
+    ctx.globalAlpha = on && s.trace > 70 ? 0.6 + 0.4 * Math.sin(t * 8) : 1;
     ctx.fillStyle = on ? (s.trace > 70 ? RED : s.trace > 40 ? AMBER : SAGE) : '#1a2130';
-    ctx.fillRect(18 + i * ((w - 36) / segs), ty + 54, (w - 36) / segs - 4, 26);
+    ctx.fillRect(18 + i * ((w - 36) / segs), ty + 36, (w - 36) / segs - 4, 18);
   }
   ctx.globalAlpha = 1;
 }
 
 function drawLaptop(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState, t: number) {
+  // radar / tactical display
+  ctx.fillStyle = '#050c0b';
+  ctx.fillRect(0, 0, w, h);
   header(ctx, w, 'NET MAP', `${s.map.length} nodes`);
   const cx = w / 2;
   const cy = h / 2 + 16;
+  ctx.strokeStyle = 'rgba(108,192,180,0.22)';
+  ctx.lineWidth = 1.5;
+  for (const r of [70, 140, 210]) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(cx - 230, cy); ctx.lineTo(cx + 230, cy); ctx.moveTo(cx, cy - 210); ctx.lineTo(cx, cy + 210); ctx.stroke();
+  const sweep = (t * 1.6) % (Math.PI * 2);
+  const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 230);
+  sg.addColorStop(0, 'rgba(108,192,180,0.35)');
+  sg.addColorStop(1, 'rgba(108,192,180,0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 230, sweep - 0.7, sweep); ctx.closePath(); ctx.fill();
   const nodes = s.map.filter((n) => n.discovered);
   const pos = new Map<string, [number, number]>();
   nodes.forEach((n, i) => {
@@ -213,7 +264,7 @@ function drawLaptop(ctx: CanvasRenderingContext2D, w: number, h: number, s: Game
   ctx.font = `18px ${FONT}`;
   for (const n of nodes) {
     const p = pos.get(n.id)!;
-    ctx.fillStyle = n.owned ? SAGE : n.kind === 'camera' ? RED : BLUE;
+    ctx.fillStyle = n.owned ? SAGE : n.kind === 'camera' ? RED : '#6cc0b4';
     ctx.beginPath();
     ctx.arc(p[0], p[1], n.kind === 'you' ? 9 : 7, 0, Math.PI * 2);
     ctx.fill();

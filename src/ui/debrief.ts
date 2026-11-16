@@ -12,9 +12,12 @@ export function createDebrief(close: () => void): View<GameState> {
         element.append(el('div', 'empty-state', 'Finish a contract to receive your debrief.'));
         return;
       }
+      const burned = state.jobPhase === 'burned';
       const header = el('div', 'debrief-heading');
-      header.append(el('span', 'micro-label', 'AFTER-ACTION REPORT'), el('h2', '', state.jobPhase === 'burned' ? 'Signal lost.' : 'Leave no loose ends.'), el('p', 'dim', 'Every action leaves a lesson. Here’s yours.'));
-      element.append(header);
+      const caseNo = `CASE FILE  #${(state.activeJobId ?? 'job').toUpperCase()}-${String(Math.floor(state.xmr * 1000)).padStart(4, '0')}`;
+      header.append(el('span', 'micro-label', caseNo), el('h2', '', burned ? 'Signal lost.' : 'Leave no loose ends.'), el('p', 'dim', `subject: @${state.handle}   ·   classification: EYES ONLY`));
+      const stamp = el('div', `dossier-stamp ${burned ? 'stamp-burned' : 'stamp-closed'}`, burned ? 'BURNED' : 'CASE CLOSED');
+      element.append(stamp, header);
       for (const item of items) {
         const row = el('article', `debrief-item${item.good ? ' good' : ' bad'}`);
         const content = el('div');

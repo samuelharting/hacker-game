@@ -1,0 +1,92 @@
+/* ================= per-window personalities ================= */
+
+/* --- ghost: encrypted messenger --- */
+.window-ai .window-body { background: #0e131c; }
+.window-ai .ghost-identity { background: #121a27; border-bottom: 1px solid #1f2a3d; }
+.window-ai .ghost-avatar { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9db8e6, #36507d); color: #0b0e14; border: 0; }
+.window-ai .chat-messages { font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; padding: 14px 16px; }
+.chat-row { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.chat-row.row-you { justify-content: flex-end; }
+.chat-row.row-sys { justify-content: center; }
+.mini-avatar { flex: 0 0 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9db8e6, #36507d); color: #0b0e14; font-family: var(--pixel); font-size: 15px; display: grid; place-items: center; }
+.window-ai .chat-bubble { max-width: 78%; margin: 0; border: 0; border-radius: 16px 16px 16px 4px; background: #1c2638; color: #e3e6ee; padding: 9px 13px 6px; font-size: 16px; line-height: 1.45; font-family: inherit; }
+.window-ai .chat-bubble.from-you { border-radius: 16px 16px 4px 16px; background: #3e5f96; color: #f2f5fb; margin: 0; }
+.window-ai .chat-bubble.from-sys { border-radius: 10px; background: #2a1715; border: 1px dashed #7a3a30; color: #e7b3a8; max-width: 90%; }
+.chat-time { display: block; text-align: right; font-size: 11px; color: rgba(220, 226, 240, 0.5); margin-top: 3px; font-family: 'IBM Plex Mono', monospace; }
+.window-ai .chat-speaker { font-family: inherit; font-size: 12px; text-transform: lowercase; color: #e7b3a8; letter-spacing: 0; }
+.window-ai .ran-commands { margin-top: 6px; padding: 6px 8px; background: rgba(0, 0, 0, 0.25); border-radius: 8px; }
+.window-ai .mentor-note { border-radius: 8px; border-color: #2c3a52; background: rgba(0, 0, 0, 0.2); }
+.window-ai .chat-form { background: #121a27; border-top: 1px solid #1f2a3d; }
+.window-ai .chat-form textarea { background: #1c2638; border-radius: 18px; padding: 9px 14px; font-family: 'Inter', system-ui, sans-serif; }
+.window-ai .send-button { border-radius: 50%; }
+.thinking { display: flex; align-items: center; gap: 8px; font-family: 'Inter', system-ui, sans-serif; font-size: 13px; color: #8ea7cf; }
+.typing-dots { display: inline-flex; gap: 4px; padding: 8px 10px; background: #1c2638; border-radius: 14px; }
+.typing-dots i { width: 6px; height: 6px; border-radius: 50%; background: #8ea7cf; animation: typing 1.1s infinite ease-in-out; }
+.typing-dots i:nth-child(2) { animation-delay: 0.15s; }
+.typing-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing { 0%, 60%, 100% { opacity: 0.3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+
+/* --- contracts: early-2000s BBS forum --- */
+.window-forum .window-body { background: #10100c; }
+.window-forum .forum-masthead { display: block; padding: 0; border: 0; }
+.bbs-banner { padding: 10px 12px 6px; text-align: center; background: repeating-linear-gradient(45deg, #1a1606 0 10px, #15120a 10px 20px); border-bottom: 2px ridge #6b5a22; }
+.window-forum .forum-wordmark { font-family: var(--pixel); font-size: 34px; color: #f0c64a; letter-spacing: 3px; text-shadow: 2px 2px 0 #5a2a00; }
+.bbs-sub { font-family: 'Times New Roman', serif; font-size: 13px; color: #b9a46a; font-style: italic; }
+.bbs-marquee { overflow: hidden; white-space: nowrap; background: #000; color: #d4ad4a; font-family: 'Courier New', monospace; font-size: 14px; padding: 3px 0; border-bottom: 1px solid #3a321a; }
+.bbs-marquee span { display: inline-block; padding-left: 100%; animation: marquee 18s linear infinite; }
+@keyframes marquee { to { transform: translateX(-100%); } }
+.window-forum .contract-list { padding: 6px 8px; font-family: Verdana, Tahoma, sans-serif; }
+.bbs-head, .window-forum .contract-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 130px 110px 84px; gap: 8px; align-items: center; }
+.bbs-head { background: #3a2f10; color: #f3dc9a; font-size: 12px; font-weight: bold; text-transform: uppercase; padding: 5px 6px; border: 1px solid #6b5a22; }
+.window-forum .contract-row { padding: 8px 6px; border: 1px solid #2a2512; border-top: 0; background: #16140d; text-align: left; width: 100%; }
+.window-forum .contract-row:nth-child(odd) { background: #1b180f; }
+.window-forum .contract-row:hover { background: #2a2414; }
+.window-forum .contract-title { color: #f0c64a; text-decoration: underline; font-size: 15px; font-family: Verdana, sans-serif; white-space: normal; }
+.window-forum .contract-handle { color: #8d8462; font-size: 12px; }
+.bbs-by { display: flex; flex-direction: column; font-size: 13px; }
+.bbs-user { color: #7fb0e0; font-weight: bold; }
+.bbs-posts { color: #7d7458; font-size: 11px; }
+.window-forum .contract-number { font-size: 18px; color: #b39446; }
+.window-forum .contract-reward { align-items: flex-start; }
+.window-forum .contract-status { font-family: Verdana, sans-serif; font-size: 11px; margin: 0; }
+.window-forum .contract-detail { font-family: Verdana, sans-serif; }
+.window-forum .contract-body { background: #f3ecd2; color: #2b2410; border-left: 4px solid #b39446; font-family: 'Courier New', monospace; }
+
+/* --- network map: radar --- */
+.window-map .window-body { background: #050c0b; }
+.window-map .map-view { background: radial-gradient(circle at 50% 55%, #0b201d 0%, #050c0b 70%); overflow: hidden; }
+.window-map .map-view::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background:
+    radial-gradient(circle at 50% 55%, transparent 0 18%, rgba(108, 192, 180, 0.18) 18.2% 18.6%, transparent 18.8% 36%, rgba(108, 192, 180, 0.14) 36.2% 36.6%, transparent 36.8% 54%, rgba(108, 192, 180, 0.1) 54.2% 54.6%, transparent 54.8%),
+    linear-gradient(transparent calc(55% - 0.5px), rgba(108, 192, 180, 0.12) 55%, transparent calc(55% + 0.5px)),
+    linear-gradient(90deg, transparent calc(50% - 0.5px), rgba(108, 192, 180, 0.12) 50%, transparent calc(50% + 0.5px)); }
+.window-map .map-view::after { content: ''; position: absolute; left: 50%; top: 55%; width: 140%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(108, 192, 180, 0.28), rgba(108, 192, 180, 0) 60deg, transparent 360deg); animation: radar-sweep 4s linear infinite; mix-blend-mode: screen; }
+@keyframes radar-sweep { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.window-map .map-heading, .window-map .map-legend { color: #6cc0b4; position: relative; z-index: 2; }
+
+/* --- trace: analog signal monitor --- */
+.window-trace .window-body { background: linear-gradient(#1a1614, #120f0e); }
+.trace-gauge { display: block; width: 100%; max-width: 320px; margin: 6px auto 0; filter: drop-shadow(0 2px 0 #000); }
+.trace-gauge .needle { transition: transform 300ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+.trace-scope { display: block; width: 100%; height: 64px; margin: 8px 0 10px; border: 2px inset #2a2420; border-radius: 4px; background: #0c0f0c; }
+.window-trace .trace-meter { display: none; }
+.window-trace .trace-heading .micro-label { color: #d46a58; }
+
+/* --- debrief: printed case file --- */
+.window-debrief .window-body { background: #2a2622; }
+.window-debrief .debrief-view { position: relative; background: #ece4cf; color: #2a241a; margin: 12px; padding: 26px 28px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 0 60px rgba(150, 120, 60, 0.25); font-family: 'Courier New', Courier, monospace; }
+.window-debrief .debrief-heading .micro-label { color: #7a2e22; font-family: 'Courier New', monospace; letter-spacing: 3px; }
+.window-debrief .debrief-heading h2 { color: #1d1810; font-family: 'Courier New', monospace; font-weight: bold; }
+.window-debrief .debrief-heading p, .window-debrief .dim { color: #5c5240; }
+.window-debrief .debrief-item { border-color: #b9ad8e; background: transparent; color: #2a241a; }
+.window-debrief .debrief-item h3 { color: #1d1810; font-family: 'Courier New', monospace; text-transform: uppercase; }
+.window-debrief .debrief-item p { color: #3d3526; }
+.window-debrief .defense-takeaway { background: rgba(122, 46, 34, 0.07); border-left: 3px solid #7a2e22; }
+.window-debrief .defense-takeaway .micro-label { color: #7a2e22; }
+.window-debrief .debrief-result { color: #2d6a2d; }
+.window-debrief .debrief-item.bad .debrief-result { color: #a3291b; }
+.dossier-stamp { position: absolute; right: 22px; top: 28px; transform: rotate(-12deg); border: 4px double currentColor; padding: 4px 14px; font-family: 'Courier New', monospace; font-weight: bold; font-size: 26px; letter-spacing: 3px; opacity: 0.8; mix-blend-mode: multiply; }
+.stamp-closed { color: #2d5aa0; }
+.stamp-burned { color: #b0281a; }
+.window-debrief .primary-button { background: #2a241a; color: #ece4cf; border-color: #2a241a; box-shadow: none; }

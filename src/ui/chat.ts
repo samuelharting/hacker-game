@@ -6,14 +6,16 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
   const identity = el('div', 'ghost-identity');
   const avatar = el('div', 'ghost-avatar', 'g_');
   const info = el('div');
-  info.append(el('strong', '', 'ghost'), el('div', 'dim', 'your eyes in the machine'));
+  info.append(el('strong', '', 'ghost'), el('div', 'dim', 'end-to-end encrypted · disappearing msgs on'));
   const status = el('span', 'status-tag', '● ONLINE');
   identity.append(avatar, info, status);
   const messages = el('div', 'chat-messages');
   messages.setAttribute('role', 'log');
   messages.setAttribute('aria-label', 'Chat with ghost');
-  const thinking = el('div', 'thinking', 'ghost is thinking');
-  thinking.append(el('span', 'thinking-dots', '...'));
+  const thinking = el('div', 'thinking');
+  const dots = el('span', 'typing-dots');
+  dots.append(el('i'), el('i'), el('i'));
+  thinking.append(dots, el('span', 'typing-label', 'ghost is typing'));
   thinking.hidden = true;
   const form = el('form', 'chat-form');
   const input = el('textarea');
@@ -38,13 +40,17 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
   let offline = false;
 
   function append(msg: ChatMsg): void {
+    const row = el('div', `chat-row row-${msg.from}`);
+    if (msg.from === 'model') row.append(el('span', 'mini-avatar', 'g_'));
     const bubble = el('article', `chat-bubble from-${msg.from}`);
-    bubble.append(el('div', 'chat-speaker', msg.from === 'model' ? 'ghost' : msg.from === 'you' ? 'you' : 'system'));
+    if (msg.from === 'sys') bubble.append(el('div', 'chat-speaker', 'unknown sender'));
     bubble.append(el('p', '', msg.text));
+    const now = new Date();
+    const stamp = el('span', 'chat-time', `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}${msg.from === 'you' ? '  ✓✓' : ''}`);
     if (msg.ran?.length) {
       const ran = el('div', 'ran-commands');
       ran.append(el('span', 'micro-label', 'RAN'));
-      for (const command of msg.ran) ran.append(el('code', '', `$ ${command}`));
+      for (const command of msg.ran) ran.append(el("code", "", command));
       bubble.append(ran);
     }
     if (msg.explain) {
@@ -52,7 +58,9 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
       note.append(el('summary', '', 'why this works'), el('p', '', msg.explain));
       bubble.append(note);
     }
-    messages.append(bubble);
+    bubble.append(stamp);
+    row.append(bubble);
+    messages.append(row);
     scrollBottom(messages);
   }
   function drain(): void {
