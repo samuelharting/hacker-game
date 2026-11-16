@@ -66,8 +66,9 @@ export class Screen {
   }
 }
 
+const HEADER_COLORS: Record<string, string> = { TERMINAL: '#9fc27f', GHOST: '#7fa3dc', CONTRACTS: '#d4ad4a', 'NET MAP': '#6cc0b4', MAP: '#6cc0b4', TRACE: '#d46a58', DEBRIEF: '#b294d6' };
 function header(ctx: CanvasRenderingContext2D, w: number, label: string, right = '') {
-  ctx.fillStyle = BONE;
+  ctx.fillStyle = HEADER_COLORS[label] ?? BONE;
   ctx.fillRect(0, 0, w, 34);
   ctx.fillStyle = BG;
   ctx.font = `34px ${PIXEL}`;

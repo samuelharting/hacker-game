@@ -36,7 +36,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   const hud = document.createElement('div');
   hud.className = 'den-hud';
   hud.innerHTML = `
-    <div class="den-hint"><span><kbd>←</kbd><kbd>→</kbd> look  <kbd>enter</kbd> use  <kbd>alt</kbd>+<kbd>←→</kbd> switch screens</span><span><kbd>tab</kbd> desktop</span><span class="den-onsite" hidden><kbd>g</kbd> go on site</span></div>
+    <div class="den-hint"><span><kbd>←</kbd><kbd>→</kbd> look  <kbd>enter</kbd> use  <kbd>←</kbd><kbd>→</kbd> switch screens (when the input is empty)</span><span><kbd>tab</kbd> desktop</span><span class="den-onsite" hidden><kbd>g</kbd> go on site</span></div>
     <div class="den-tip" hidden></div>
     <div class="den-fade"></div>
     <div class="den-title" hidden></div>`;
@@ -330,6 +330,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
 
   // ---------------- state + interaction ----------------
   let mode: Mode = 'room';
+  let syncNavFn: () => void = () => {};
   let state: GameState | null = null;
   let dirty = true;
   let redrawClock = 0;
@@ -360,6 +361,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     layer.classList.toggle('is-hidden', next === 'desktop' || next === 'focus');
     renderer!.domElement.style.cursor = '';
     tipEl.hidden = true;
+    syncNavFn();
   }
 
   function zoomInto(id: ScreenId | 'center', win: WindowId) {
@@ -518,12 +520,38 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
         e.preventDefault();
         zoomInto(hovered, windowFor[hovered]);
       }
-    } else if (mode === 'focus' && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    } else if (mode === 'focus' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && !e.ctrlKey) {
+      // Plain arrows switch screens unless you're mid-way through typing something.
+      const field = typing as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!e.altKey && field && field.value.length > 0) return;
       e.preventDefault();
       switchFocus(e.key === 'ArrowLeft' ? -1 : 1);
     }
   };
   window.addEventListener('keydown', onArrows, true);
+
+  // on-screen arrow buttons (room: look between monitors, focus: jump screens)
+  const navEl = document.createElement('div');
+  navEl.className = 'den-nav';
+  navEl.innerHTML = '<button class="den-arrow left" aria-label="Previous screen">◀</button><button class="den-use" aria-label="Use this screen">use</button><button class="den-arrow right" aria-label="Next screen">▶</button>';
+  document.body.append(navEl);
+  const navGo = (dir: number) => {
+    if (mode === 'room') aimAt(hovered ? step(dir) : 'terminal');
+    else if (mode === 'focus') switchFocus(dir);
+  };
+  navEl.querySelector('.left')!.addEventListener('click', () => navGo(-1));
+  navEl.querySelector('.right')!.addEventListener('click', () => navGo(1));
+  navEl.querySelector('.den-use')!.addEventListener('click', () => {
+    if (mode === 'room') zoomInto(hovered ?? 'terminal', windowFor[hovered ?? 'terminal']);
+    else if (mode === 'focus') backToRoom();
+  });
+  const syncNav = () => {
+    navEl.hidden = !(mode === 'room' || mode === 'focus');
+    navEl.dataset.mode = mode;
+    navEl.querySelector('.den-use')!.textContent = mode === 'focus' ? 'back to room' : 'use';
+  };
+  syncNavFn = syncNav;
+  syncNav();
 
   const onOnsite = () => startGym();
   const onRoom = () => backToRoom();
@@ -645,6 +673,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keydown', onArrows, true);
+      navEl.remove();
       window.removeEventListener('undercity:onsite', onOnsite);
       window.removeEventListener('undercity:room', onRoom);
       window.removeEventListener('resize', resize);

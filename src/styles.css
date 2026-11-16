@@ -395,3 +395,45 @@ h1, h2, h3, p { margin: 0; }
 .gym-help { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); font-size: 15px; color: var(--text-2); background: rgba(11,14,20,0.6); padding: 6px 12px; }
 .gym-fade { position: absolute; inset: 0; background: #000; opacity: 1; transition: opacity 700ms; }
 .gym-fade.out { opacity: 0; }
+
+/* ---- window sizing + layout tools ---- */
+.app-window { resize: none; }
+.resize-grip { position: absolute; z-index: 5; touch-action: none; }
+.grip-e { top: 34px; right: -3px; bottom: 14px; width: 8px; cursor: ew-resize; }
+.grip-s { left: 0; right: 14px; bottom: -3px; height: 8px; cursor: ns-resize; }
+.grip-se { right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 0 50%, var(--line-2) 50% 58%, transparent 58% 68%, var(--line-2) 68% 76%, transparent 76%); }
+.app-window.is-focused .grip-se { background: linear-gradient(135deg, transparent 0 50%, var(--bone) 50% 58%, transparent 58% 68%, var(--bone) 68% 76%, transparent 76%); }
+.app-window.maximized .resize-grip { display: none; }
+.max-button { font-size: 16px; line-height: 1; }
+.layout-tools { display: flex; align-items: center; gap: 6px; margin-left: 10px; }
+.layout-btn { height: 34px; min-width: 40px; padding: 0 12px; border: 1px solid var(--line-2); background: transparent; color: var(--text-2); font-family: var(--pixel); font-size: 22px; line-height: 1; }
+.layout-btn:hover { border-color: var(--bone); color: var(--bone); }
+
+/* ---- 3D room nav arrows ---- */
+.den-nav { position: fixed; inset: 0; z-index: 9000; pointer-events: none; }
+.den-nav button { pointer-events: auto; position: absolute; border: 1px solid var(--line-2); background: rgba(11, 14, 20, 0.8); color: var(--bone); font-family: var(--pixel); line-height: 1; cursor: pointer; }
+.den-nav button:hover { border-color: var(--bone); background: rgba(30, 36, 48, 0.95); }
+.den-nav .den-arrow { top: 50%; transform: translateY(-50%); width: 56px; height: 96px; font-size: 32px; }
+.den-nav .left { left: 18px; }
+.den-nav .right { right: 18px; }
+.den-nav .den-use { left: 50%; transform: translateX(-50%); top: 20px; height: 40px; padding: 0 18px; font-size: 22px; letter-spacing: 1px; text-transform: uppercase; }
+.den-nav[data-mode="focus"] .den-use { top: auto; bottom: 90px; }
+
+/* ---- per-window colors: easier to tell where you are ---- */
+.window-terminal, .dock-app:nth-child(1) { --win: #9fc27f; }  /* terminal: sage green */
+.window-ai,       .dock-app:nth-child(2) { --win: #7fa3dc; }  /* ghost: steel blue */
+.window-forum,    .dock-app:nth-child(3) { --win: #d4ad4a; }  /* contracts: amber */
+.window-map,      .dock-app:nth-child(4) { --win: #6cc0b4; }  /* network: teal */
+.window-trace,    .dock-app:nth-child(5) { --win: #d46a58; }  /* trace: brick red */
+.window-debrief,  .dock-app:nth-child(6) { --win: #b294d6; }  /* debrief: violet */
+.app-window { border-top: 3px solid var(--win); }
+.window-titlebar { border-left: 6px solid var(--win); }
+.window-title::before { color: var(--win); }
+.is-focused .window-titlebar { background: var(--win); color: #0b0e14; }
+.is-focused .window-title::before { color: #0b0e14; }
+.app-window.is-focused { border-color: var(--win); }
+.dock-app { border-bottom: 3px solid var(--win); }
+.dock-app::before { color: var(--win); }
+.dock-app.is-focused { background: var(--win); border-color: var(--win); color: #0b0e14; }
+.dock-app.is-focused::before { color: #0b0e14; }

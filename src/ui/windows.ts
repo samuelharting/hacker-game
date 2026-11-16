@@ -35,15 +35,15 @@ export class WindowManager {
   private areaSize: { width: number; height: number };
 
   constructor(private area: HTMLElement, private dock: HTMLElement, private popout: (id: WindowId) => void, private standalone: WindowId | null) {
-    try { this.stored = JSON.parse(localStorage.getItem('undercity.windows.v2') ?? '{}'); } catch { /* Storage is optional. */ }
+    try { this.stored = JSON.parse(localStorage.getItem('undercity.windows.v3') ?? '{}'); } catch { /* Storage is optional. */ }
     this.areaSize = { width: area.clientWidth, height: area.clientHeight };
     this.observer = new ResizeObserver(entries => {
       if (this.standalone) return;
       for (const entry of entries) {
         const win = [...this.windows.values()].find(item => item.node === entry.target);
-        if (!win || win.node.hidden || win.maximized) continue;
-        win.geometry.width = win.node.offsetWidth;
-        win.geometry.height = win.node.offsetHeight;
+        // Sizes now come only from drag/resize grips/arrange. Reading offsetWidth here
+        // recorded full-screen (solo/maximized) sizes into the saved layout.
+        if (!win) continue;
       }
       clearTimeout(this.resizeTimer);
       this.resizeTimer = setTimeout(() => this.save(), 180);
@@ -51,6 +51,8 @@ export class WindowManager {
     this.areaObserver = new ResizeObserver(() => {
       const width = area.clientWidth;
       const height = area.clientHeight;
+      // Hidden desktop (3D room showing) reports 0x0: don't squash windows to their minimum.
+      if (!width || !height) return;
       const previous = this.areaSize;
       for (const win of this.windows.values()) {
         if (previous.width > 0 && previous.height > 0 && (width !== previous.width || height !== previous.height)) {
@@ -98,6 +100,10 @@ export class WindowManager {
     if (!this.standalone) {
       controls.append(iconButton('popout', `Pop out ${meta.title}`, () => this.popout(id)));
       controls.append(iconButton('minus', `Minimize ${meta.title}`, () => this.minimize(id)));
+      const maxBtn = button('□', 'icon-button max-button', () => this.toggleMax(id));
+      maxBtn.title = `Maximize ${meta.title}`;
+      maxBtn.setAttribute('aria-label', maxBtn.title);
+      controls.append(maxBtn);
     } else {
       controls.append(el('span', 'standalone-tag', 'DETACHED'));
       controls.append(iconButton('close', 'Return window to desktop', () => window.close()));
@@ -106,6 +112,13 @@ export class WindowManager {
     const body = el('div', 'window-body');
     body.append(content);
     node.append(titlebar, body);
+    if (!this.standalone) {
+      for (const edge of ['e', 's', 'se'] as const) {
+        const grip = el('div', `resize-grip grip-${edge}`);
+        node.append(grip);
+        this.resizer(id, grip, edge);
+      }
+    }
     const dock = button('', 'dock-app', () => {
       const win = this.windows.get(id)!;
       if (win.popped) this.popout(id);
@@ -137,8 +150,9 @@ export class WindowManager {
     if (this.standalone) { win.node.classList.add('standalone-window'); return; }
     const maxW = this.area.clientWidth;
     const maxH = this.area.clientHeight;
-    const minW = Math.min(280, maxW);
-    const minH = Math.min(160, maxH);
+    if (!maxW || !maxH) return; // desktop hidden behind the 3D room
+    const minW = Math.min(340, maxW);
+    const minH = Math.min(200, maxH);
     const g = win.geometry;
     g.width = Math.max(minW, Math.min(maxW, g.width));
     g.height = Math.max(minH, Math.min(maxH, g.height));
@@ -146,6 +160,70 @@ export class WindowManager {
     g.y = Math.max(0, Math.min(maxH - g.height, g.y));
     const box = win.maximized ? { x: 0, y: 0, width: maxW, height: maxH } : g;
     Object.assign(win.node.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px`, minWidth: `${minW}px`, minHeight: `${minH}px`, maxWidth: `${maxW - box.x}px`, maxHeight: `${maxH - box.y}px` });
+  }
+
+  private resizer(id: WindowId, grip: HTMLElement, edge: 'e' | 's' | 'se'): void {
+    let start: { pointer: number; x: number; y: number; w: number; h: number } | null = null;
+    grip.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      const win = this.windows.get(id)!;
+      if (win.maximized) return;
+      start = { pointer: event.pointerId, x: event.clientX, y: event.clientY, w: win.geometry.width, h: win.geometry.height };
+      grip.setPointerCapture(event.pointerId);
+      win.node.classList.add('dragging');
+      this.focus(id);
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    grip.addEventListener('pointermove', event => {
+      if (!start || event.pointerId !== start.pointer) return;
+      const win = this.windows.get(id)!;
+      if (edge !== 's') win.geometry.width = start.w + event.clientX - start.x;
+      if (edge !== 'e') win.geometry.height = start.h + event.clientY - start.y;
+      this.place(win);
+    });
+    const end = () => {
+      if (!start) return;
+      start = null;
+      this.windows.get(id)!.node.classList.remove('dragging');
+      this.save();
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+    grip.addEventListener('lostpointercapture', end);
+  }
+
+  toggleMax(id: WindowId): void {
+    const win = this.windows.get(id)!;
+    win.maximized = !win.maximized;
+    win.node.classList.toggle('maximized', win.maximized);
+    this.focus(id);
+    this.place(win);
+  }
+
+  /** Tile every open window into the default grid. */
+  arrange(): void {
+    for (const [id, win] of this.windows) {
+      if (id === 'debrief') continue;
+      win.maximized = false;
+      win.node.classList.remove('maximized');
+      if (!win.popped) win.minimized = false;
+      win.geometry = this.initial(id);
+      this.place(win);
+      this.visibility(id);
+    }
+    this.save();
+  }
+
+  /** Cycle focus to the next/previous open window (arrow buttons). */
+  cycle(dir: number): WindowId | null {
+    const open = windowIds.filter(id => { const w = this.windows.get(id); return w && !w.minimized && !w.popped; });
+    if (!open.length) return null;
+    const cur = this.active ? open.indexOf(this.active) : -1;
+    const next = open[(cur + dir + open.length) % open.length];
+    this.focus(next);
+    this.windows.get(next)!.node.querySelector<HTMLElement>('input, textarea')?.focus();
+    return next;
   }
 
   private drag(id: WindowId, titlebar: HTMLElement): void {
@@ -244,7 +322,7 @@ export class WindowManager {
     const width = this.area.clientWidth || 1;
     const height = this.area.clientHeight || 1;
     const data = Object.fromEntries([...this.windows].map(([id, win]) => [id, { x: win.geometry.x / width, y: win.geometry.y / height, width: win.geometry.width / width, height: win.geometry.height / height }]));
-    try { localStorage.setItem('undercity.windows.v2', JSON.stringify(data)); } catch { /* Private mode or full storage. */ }
+    try { localStorage.setItem('undercity.windows.v3', JSON.stringify(data)); } catch { /* Private mode or full storage. */ }
   }
 
   /** Show only one window, full-size (den focus view). null = normal desktop. */

@@ -46,7 +46,15 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   dock.setAttribute('aria-label', 'Desktop windows');
   const taskbarRight = el('div', 'taskbar-right');
   taskbarRight.append(el('span', 'connection-dot'), el('span', '', 'LOCAL SESSION'), el('span', 'dim', '01'));
-  taskbar.append(launcher, dock, taskbarRight);
+  const layoutTools = el('div', 'layout-tools');
+  const prevBtn = button('◀', 'layout-btn', () => manager.cycle(-1));
+  prevBtn.title = 'Previous window';
+  const nextBtn = button('▶', 'layout-btn', () => manager.cycle(1));
+  nextBtn.title = 'Next window';
+  const tileBtn = button('▦ tile', 'layout-btn', () => manager.arrange());
+  tileBtn.title = 'Arrange all windows';
+  layoutTools.append(prevBtn, nextBtn, tileBtn);
+  taskbar.append(launcher, dock, layoutTools, taskbarRight);
   const statusbar = el('div', 'desktop-status');
   statusbar.append(el('span', '', 'ALL CONNECTIONS ARE FICTIONAL'), el('span', '', 'YOUR MACHINE. YOUR CONSEQUENCES.'));
   const toast = el('div', 'toast');
