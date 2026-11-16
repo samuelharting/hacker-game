@@ -499,3 +499,17 @@ h1, h2, h3, p { margin: 0; }
 .boot-option.is-picked, .boot-option:hover { border-color: var(--bone); background: rgba(216, 212, 196, 0.07); }
 .boot-option.is-picked .boot-option-name::before { content: '> '; color: var(--blue); }
 .boot-option.is-armed .boot-option-meta { color: #d46a58; }
+
+/* first-run tutorial: ghost's prompt, bottom-left, out of the way of the CRT glass */
+.tutorial-banner { position: fixed; left: 16px; bottom: 64px; z-index: 9500; width: min(360px, calc(100vw - 32px)); padding: 10px 14px 12px; background: rgba(9, 12, 18, 0.94); border: 1px solid #7fa3dc; border-left: 6px solid #7fa3dc; color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 13px; line-height: 1.45; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+.tutorial-banner[hidden] { display: none; }
+.tutorial-banner.is-new { animation: tutorial-in 0.35s ease both; }
+.tutorial-head { display: flex; justify-content: space-between; font-family: var(--pixel); font-size: 18px; letter-spacing: 1px; text-transform: uppercase; }
+.tutorial-who { color: #7fa3dc; }
+.tutorial-step { color: var(--dim); }
+.tutorial-text { margin: 4px 0 6px; color: var(--bone); }
+.tutorial-hint { margin: 0 0 8px; color: #b2ae9f; }
+.tutorial-hint code { color: #9fc27f; background: rgba(159, 194, 127, 0.1); padding: 0 3px; }
+.tutorial-skip { border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 12px; padding: 0; cursor: pointer; text-decoration: underline; }
+.tutorial-skip:hover { color: var(--bone); }
+@keyframes tutorial-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

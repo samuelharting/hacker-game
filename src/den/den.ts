@@ -569,6 +569,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     const dist = Math.max(s.height / 0.8 / tanH, s.width / 0.86 / (tanH * camera.aspect));
     const to = s.center.clone().addScaledVector(s.normal, Math.max(0.12, dist));
     focusScreen = id === 'center' ? 'terminal' : id;
+    if (win === 'forum' && state && !state.flags.tutLooked) host.dispatch({ type: 'tutorial', op: 'look' });
     zoom = { from: camera.position.clone(), to, fromLook: lookTarget(new THREE.Vector3(), yaw, pitch), toLook: s.center.clone(), k: 0, id: win };
     setMode('zoom-in');
   }
@@ -683,6 +684,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       e.preventDefault();
       if (mode === 'desktop') backToRoom();
       else if (mode === 'room') {
+        if (state && !state.flags.tutLooked) host.dispatch({ type: 'tutorial', op: 'look' }); // the board is on the desktop too
         setMode('desktop');
         host.desktop();
       } else if (mode === 'focus') {
@@ -724,6 +726,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     targetYaw = Math.atan2(-d.x, -d.z);
     targetPitch = Math.asin(d.y);
     hovered = id;
+    if (id === 'forum' && state && !state.flags.tutLooked) host.dispatch({ type: 'tutorial', op: 'look' });
     const p = s.center.clone().project(camera);
     tipEl.hidden = false;
     tipEl.textContent = `${labelFor(id)}  ·  enter to use  ·  ← → to look${id === 'map' && state?.pcap ? '  ·  m = map/capture' : ''}`;

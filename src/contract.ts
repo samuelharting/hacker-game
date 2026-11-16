@@ -145,6 +145,7 @@ export type Action =
   | { type: 'ghostAI'; say: string; why: string; commands: string[]; tokens: number; model?: string }
   | { type: 'ghostFallback'; input: string; reason: string }
   | { type: 'load'; save: SaveData }
+  | { type: 'tutorial'; op: 'look' | 'skip' | 'on' }
   | { type: 'reset' };
 
 /** Campaign progress kept in localStorage (see src/engine/save.ts). Mid-job state is not saved:

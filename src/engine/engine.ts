@@ -11,6 +11,7 @@ import { neonGuestCapture, pcapNode } from './captures';
 import { resolve, type Packet } from './shell';
 import { INVESTIGATIONS } from './missions';
 import { applySave } from './save';
+import { helpFor } from './help';
 import type { ClueEvent, Investigation } from './missions/types';
 import { ENDINGS, parseEnding, type Ending } from './missions/whoSetYouUp';
 import { GARAGE_ID, GARAGE_NOTES, GARAGE_PAYOUT, GARAGE_REP, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE, checkCode, garageDebrief, garagePost } from './missions/garage';
@@ -443,6 +444,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     if (s.trace < 20) unlock('quiet');
     if (g) unlock('onfoot');
     if (!m && !g) {
+      s.flags = { ...s.flags, tutDone: true };
       if (w.logsWiped) unlock('clean');
       if (w.foundOnsite) unlock('onfoot');
     }
@@ -571,7 +573,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     const [cmd, ...rest] = input.split(/\s+/);
     const arg = rest.join(' ');
     const stages = tokenize(input);
-    if (s.jobPhase === 'burned' && !['help', 'clear', 'reset', 'retry', 'gig', 'shift', 'solve', 'shop', 'buy', 'rep', 'whoami', 'achievements'].includes(cmd)) {
+    if (s.jobPhase === 'burned' && !['help', 'clear', 'reset', 'retry', 'tutorial', 'gig', 'shift', 'solve', 'shop', 'buy', 'rep', 'whoami', 'achievements'].includes(cmd)) {
       out('relay is down. you are burned. type `retry`.', 'err');
       return;
     }
@@ -595,6 +597,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
 
     switch (lc) {
       case 'help':
+        if (arg) return out(helpFor(arg) ?? `help: no entry for "${arg}". try \`help\` for the list.`, helpFor(arg) ? 'sys' : 'err');
         out(
           [
             'scan [-sV] [-p 22,80] [host]   nmap-style scan of hosts you can reach',
@@ -616,6 +619,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
             'investigations: evidence (case notes)   accuse <name> (close the case, wrong name = blown)',
             'packet viewer: pcap read <file> | wireshark <file>   pcap filter <expr>   pcap follow <n>   pcap close',
             'status, whoami, rep, achievements, clear, retry, reset (wipe the save, start over)   progress autosaves',
+            'tutorial off|on      ghost walks you through the first job walkthrough',
+            'help <command>       details + examples, e.g. `help grep`',
           ].join('\n'),
           'sys',
         );
@@ -658,6 +663,12 @@ export function createEngine(): Engine & { _internal(): Internal } {
         return;
       case 'accuse':
         return doAccuse(arg);
+      case 'tutorial': {
+        const off = /^(off|skip|stop|no)$/i.test(arg);
+        s.flags = off ? { ...s.flags, tutSkipped: true } : { ...s.flags, tutSkipped: false, tutDone: false };
+        out(off ? 'tutorial off. `tutorial on` brings the walkthrough back.' : 'tutorial on. ghost will walk you through the gym job.', 'sys');
+        return;
+      }
       case 'evidence':
       case 'case':
       case 'notes':
@@ -1178,6 +1189,9 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         s = { ...freshState(), ai: s.ai };
         w = freshInternal();
         webcamTimer = 0;
+        break;
+      case 'tutorial':
+        s.flags = a.op === 'look' ? { ...s.flags, tutLooked: true } : a.op === 'skip' ? { ...s.flags, tutSkipped: true } : { ...s.flags, tutSkipped: false, tutDone: false };
         break;
       case 'load':
         s = { ...applySave(freshState(), a.save), ai: s.ai };

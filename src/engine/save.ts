@@ -5,7 +5,7 @@ import type { GameState, SaveData } from '../contract';
 export const SAVE_KEY = 'undercity.save';
 export const SAVE_VERSION = 1;
 /** flags that outlive a single contract */
-export const PERSIST_FLAGS: string[] = [];
+export const PERSIST_FLAGS: string[] = ['tutLooked', 'tutSkipped', 'tutDone'];
 
 export interface StorageLike {
   getItem(k: string): string | null;

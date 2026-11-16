@@ -13,6 +13,7 @@ import { titleFor } from '../contract';
 import { createSound } from './sound';
 import { createBackdrop } from './backdrop';
 import { createEnding } from './ending';
+import { createTutorial } from './tutorial';
 
 export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void, bootMenu?: BootMenu) {
   const desktop = el('main', `desktop${standalone ? ' popout-desktop' : ''}`);
@@ -85,6 +86,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   root.append(desktop);
   const backdrop = standalone ? null : createBackdrop(desktop);
   const ending = standalone ? null : createEnding(root, dispatch);
+  const tutorial = standalone ? null : createTutorial(root, dispatch);
   const manager = new WindowManager(workspace, dock, popout, standalone);
   const factories: Record<WindowId, () => View<GameState>> = {
     terminal: () => createTerminal(dispatch),
@@ -150,6 +152,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     desktop.classList.toggle('desktop-critical', s.trace > 85);
     backdrop?.setTrace(s.trace);
     ending?.update(s);
+    tutorial?.update(s);
     for (const [id, view] of views) {
       const key = JSON.stringify(selectors[id](s));
       if (keys.get(id) === key) continue;
