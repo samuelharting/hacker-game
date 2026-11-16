@@ -123,7 +123,7 @@ export const moonDaddy: Investigation = {
   required: ['reuse', 'wallet'],
   suspects: ['grandpa_gains', 'vexx', 'lil_satoshi', 'crypto_clara'],
   culprit: 'grandpa_gains',
-  traceInside: 0.7, // balance: fewer steps on the mod box, so each second there costs more
+  traceInside: 0.64, // balance: above arcade, just below dead air's eased rate
   noisy: (line, host) => (host === 'mod' && /^sql\b/.test(line) && /select\s+\*\s+from\s+users\b(?!.*where)/i.test(line) ? 5 : /^crack\b/.test(line) ? 2 : 0),
   payout: 0.9,
   rep: 3,

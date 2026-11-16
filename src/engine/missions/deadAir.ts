@@ -130,7 +130,7 @@ export const deadAir: Investigation = {
   required: ['rogue', 'leak', 'login'],
   suspects: ['ivy', 'rex_rumble', 'chuck', 'dj_static'],
   culprit: 'ivy',
-  traceInside: 0.75, // balance: above moondaddy; long stay on the box, so the relay (owned by now) matters
+  traceInside: 0.66, // balance: ~84% at 20 s per command without the relay, still above moondaddy
   noisy: (line, host) => (host === 'auto' && /^find\s+\/(\s|$)/.test(line) ? 3 : host === 'auto' && /^cat\s+\/var\/log\/auth\.log/.test(line) ? 2 : 0),
   payout: 1.2,
   rep: 3,

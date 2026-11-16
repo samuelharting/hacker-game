@@ -1,11 +1,11 @@
-// Balance: play the first three jobs at a human pace (ticks between commands, random
+// Balance: play the campaign jobs at a human pace (ticks between commands, random
 // events pinned) and check the trace curve is tense but fair. Retune here, not by feel alone.
 import { describe, expect, it, vi } from 'vitest';
 import { markDone } from './testkit';
 import { BIO_B64, SCAM_WALLET, SHARED_HASH } from './missions/moonDaddy';
 import { SOURCE_AUTH } from './missions/deadAir';
 import { FRAME_HASH } from './missions/whoSetYouUp';
-import { GARAGE_ID, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE } from './missions/garage';
+import { GARAGE_CODE, GARAGE_ID, GARAGE_NOTES, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE } from './missions/garage';
 import { INVESTIGATIONS } from './missions';
 import { createEngine, INSIDE_RATE } from './engine';
 
@@ -22,11 +22,18 @@ const MOON = ['cd cases/moondaddy', 'ls', 'cat profiles.txt', `echo ${BIO_B64} |
 const DEAD_AIR: Step[] = ['cat cases/dead-air/brief.txt', 'pcap read cases/dead-air/midnight.pcap', follow(/Polka Uprising/, /SOURCE/), `echo ${SOURCE_AUTH} | base64 -d`, 'scan', 'connect kzap-automation', 'login static NightOwl99', 'ls /srv/playout/backup', 'grep hex /srv/playout/backup/streamcast.conf.bak | cut -d= -f2 | xxd -r -p', 'grep 10.99.1.77 /var/log/auth.log', 'disconnect', 'accuse ivy'];
 const FINALE: Step[] = ['cat cases/who-set-you-up/brief.txt', 'grep legday cases/who-set-you-up/relay-auth.log', 'pcap read cases/who-set-you-up/busstop.pcap', follow(/playlist/, /./), `crack ${FRAME_HASH} wordlists/board-handles.txt`, 'scan', 'connect board-db', 'login mod_ro readonly42', `sql "SELECT * FROM payments WHERE to_handle = 'task_force_tipline'"`, 'disconnect', 'accuse leglday_larry', 'expose'];
 const BEFORE_DEAD = ['neon-gym', 'arcade-kingpin', 'moondaddy'];
+const GARAGE: Step[] = [
+  (e) => e.dispatch({ type: 'garage', event: 'start' }),
+  ...GARAGE_NOTES.map((n): Step => (e) => e.dispatch({ type: 'garage', event: 'note', value: n.id })),
+  (e) => e.dispatch({ type: 'garage', event: 'code', value: GARAGE_CODE }),
+  (e) => e.dispatch({ type: 'garage', event: 'leave' }),
+];
 const JOBS: Record<string, { done: string[]; rep: number; cmds: readonly Step[] }> = {
   'neon-gym': { done: [], rep: 0, cmds: GYM },
   'arcade-kingpin': { done: ['neon-gym'], rep: 3, cmds: ARCADE },
   moondaddy: { done: ['neon-gym', 'arcade-kingpin'], rep: 6, cmds: MOON },
   'dead-air': { done: BEFORE_DEAD, rep: 9, cmds: DEAD_AIR },
+  'parking-garage': { done: [...BEFORE_DEAD, 'dead-air'], rep: 12, cmds: GARAGE },
   'who-set-you-up': { done: [...BEFORE_DEAD, 'dead-air', 'parking-garage'], rep: 15, cmds: FINALE },
 };
 type Job = keyof typeof JOBS;
@@ -89,7 +96,7 @@ describe('balance: first three jobs at human pace', () => {
   });
 });
 
-describe('balance: late jobs expect gear', () => {
+describe('balance: late jobs reward gear', () => {
   it('with the relay (bought by then), ~20 s per command clears dead air and the finale with pressure', () => {
     for (const rnd of [0.1, 0.5, 0.9]) {
       for (const id of LATE) {
@@ -100,11 +107,21 @@ describe('balance: late jobs expect gear', () => {
       }
     }
   });
-  it('without the relay the same pace still gets out, but only just', () => {
-    for (const id of LATE) {
+  it('benchmarks each job at 20 s per step without the relay, with tighter late-job target bands', () => {
+    const bands: Record<string, readonly [number, number]> = {
+      'neon-gym': [55, 90],
+      'arcade-kingpin': [55, 90],
+      moondaddy: [55, 90],
+      'dead-air': [80, 85],
+      'parking-garage': [0, 0], // on foot: suspicion comes from mistakes, not elapsed time
+      'who-set-you-up': [75, 80],
+    };
+    for (const id of Object.keys(JOBS)) {
       const r = play(id, 20, 0.5);
       expect(r.phase, id).toBe('paid');
-      expect(r.trace, id).toBeGreaterThan(60);
+      expect(r.trace, id).toBeGreaterThanOrEqual(bands[id][0]);
+      expect(r.trace, id).toBeLessThanOrEqual(bands[id][1]);
+      console.info(`[balance] ${id}: ${r.trace.toFixed(1)}% (20 s/step, no relay, random=0.5)`);
     }
   });
   it('dead air punishes a slow pace that moondaddy forgave (25 s per command, no relay)', () => {
