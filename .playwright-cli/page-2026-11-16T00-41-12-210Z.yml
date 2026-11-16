@@ -1,0 +1,195 @@
+- generic [ref=f11e2]:
+  - main [ref=f11e3]:
+    - generic [ref=f11e4]:
+      - generic [ref=f11e5]:
+        - generic [ref=f11e6]: u_
+        - generic [ref=f11e7]: undercity
+        - generic [ref=f11e8]: OS / 0.9.7
+      - generic [ref=f11e9]:
+        - generic [ref=f11e10]: "@n0body"
+        - generic "Wallet balance" [ref=f11e12]: 0.012 XMR
+      - generic [ref=f11e13]:
+        - generic [ref=f11e14]: ● RELAY ONLINE
+        - generic "Webcam inactive" [ref=f11e16]
+        - generic [ref=f11e17]: CAM
+        - time [ref=f11e18]: 19:41:12
+    - generic [ref=f11e19]:
+      - generic [ref=f11e20]:
+        - text: PRIVATE WORKSPACE / ENCRYPTED SESSION
+        - heading "Welcome to the undercity." [level=1] [ref=f11e21]
+      - generic [ref=f11e22]:
+        - generic [ref=f11e23]: ⌁
+        - generic [ref=f11e24]: STAY SMALL. STAY QUIET.
+        - generic [ref=f11e25]: 127.0.0.1 / local simulation
+    - generic [ref=f11e26]:
+      - region "terminal window" [ref=f11e27]:
+        - generic [ref=f11e28]:
+          - generic [ref=f11e29]:
+            - generic [ref=f11e32]: terminal
+            - generic [ref=f11e33]: "guest@undercity: ~"
+          - generic [ref=f11e34]:
+            - button "Pop out terminal" [ref=f11e35] [cursor=pointer]
+            - button "Minimize terminal" [ref=f11e38] [cursor=pointer]
+        - generic [ref=f11e41]:
+          - generic [ref=f11e42]:
+            - generic [ref=f11e44]: LOCAL SHELL
+            - generic [ref=f11e45]: ~/undercity
+          - log "Terminal scrollback" [ref=f11e46]:
+            - generic [ref=f11e47]: "undercity relay :: encrypted session up"
+            - generic [ref=f11e48]: "type `help` for commands, or ask ghost in the sidekick window."
+          - generic [ref=f11e49]:
+            - generic [ref=f11e50]: ❯
+            - textbox "Terminal command" [ref=f11e52]:
+              - /placeholder: type help to get started
+            - generic [ref=f11e53]: ↵
+          - generic [ref=f11e54]:
+            - generic [ref=f11e55]: ↑↓ history
+            - generic [ref=f11e56]: all systems fictional
+      - region "ghost window" [ref=f11e57]:
+        - generic [ref=f11e58]:
+          - generic [ref=f11e59]:
+            - generic [ref=f11e62]: ghost
+            - generic [ref=f11e63]: sidekick / private channel
+          - generic [ref=f11e64]:
+            - button "Pop out ghost" [ref=f11e65] [cursor=pointer]
+            - button "Minimize ghost" [ref=f11e68] [cursor=pointer]
+        - generic [ref=f11e71]:
+          - generic [ref=f11e72]:
+            - generic [ref=f11e73]: g_
+            - generic [ref=f11e74]:
+              - strong [ref=f11e75]: ghost
+              - generic [ref=f11e76]: your eyes in the machine
+            - generic [ref=f11e77]: ● ONLINE
+          - log "Chat with ghost" [ref=f11e78]:
+            - article [ref=f11e79]:
+              - generic [ref=f11e80]: ghost
+              - paragraph [ref=f11e81]: hey. i'm ghost. tell me what you want in plain words and i'll run the tools. check the board, there's an easy one up.
+          - generic [ref=f11e82]:
+            - textbox "Message ghost" [ref=f11e83]:
+              - /placeholder: Tell ghost what you have in mind…
+            - button "Send message" [ref=f11e84] [cursor=pointer]
+          - generic [ref=f11e87]:
+            - generic [ref=f11e88]: SIMULATED MODEL / v0.1
+            - generic [ref=f11e89]: verify everything.
+      - region "contracts window" [ref=f11e90]:
+        - generic [ref=f11e91]:
+          - generic [ref=f11e92]:
+            - generic [ref=f11e95]: contracts
+            - generic [ref=f11e96]: undercity relay
+          - generic [ref=f11e97]:
+            - button "Pop out contracts" [ref=f11e98] [cursor=pointer]
+            - button "Minimize contracts" [ref=f11e101] [cursor=pointer]
+        - generic [ref=f11e104]:
+          - generic [ref=f11e105]:
+            - generic [ref=f11e106]: the undercity
+            - generic [ref=f11e107]: // CONTRACTS
+          - generic [ref=f11e109]:
+            - button "neon gym // make the lobby TVs say something funny, open, 0.350 XMR" [ref=f11e110] [cursor=pointer]:
+              - generic [ref=f11e111]: "01"
+              - generic [ref=f11e112]:
+                - generic [ref=f11e113]: neon gym // make the lobby TVs say something funny
+                - generic [ref=f11e114]: "@leglday_larry"
+              - generic [ref=f11e115]:
+                - generic [ref=f11e116]: 0.350 XMR
+                - generic "Difficulty 1 out of 5" [ref=f11e117]:
+                  - generic [ref=f11e118]: ●
+                  - generic [ref=f11e119]: ●
+                  - generic [ref=f11e120]: ●
+                  - generic [ref=f11e121]: ●
+                  - generic [ref=f11e122]: ●
+              - generic [ref=f11e123]: OPEN
+            - button "smart home // the lights next door never turn off, locked, 0.900 XMR" [ref=f11e124] [cursor=pointer]:
+              - generic [ref=f11e125]: ×
+              - generic [ref=f11e126]:
+                - generic [ref=f11e127]: smart home // the lights next door never turn off
+                - generic [ref=f11e128]: "@quiet_neighbor"
+              - generic [ref=f11e129]:
+                - generic [ref=f11e130]: 0.900 XMR
+                - generic "Difficulty 2 out of 5" [ref=f11e131]:
+                  - generic [ref=f11e132]: ●
+                  - generic [ref=f11e133]: ●
+                  - generic [ref=f11e134]: ●
+                  - generic [ref=f11e135]: ●
+                  - generic [ref=f11e136]: ●
+              - generic [ref=f11e137]: LOCKED
+            - button "you know who i am, locked, 4.200 XMR" [ref=f11e138] [cursor=pointer]:
+              - generic [ref=f11e139]: ×
+              - generic [ref=f11e140]:
+                - generic [ref=f11e141]: you know who i am
+                - generic [ref=f11e142]: "@???"
+              - generic [ref=f11e143]:
+                - generic [ref=f11e144]: 4.200 XMR
+                - generic "Difficulty 4 out of 5" [ref=f11e145]:
+                  - generic [ref=f11e146]: ●
+                  - generic [ref=f11e147]: ●
+                  - generic [ref=f11e148]: ●
+                  - generic [ref=f11e149]: ●
+                  - generic [ref=f11e150]: ●
+              - generic [ref=f11e151]: LOCKED
+          - generic [ref=f11e152]:
+            - generic [ref=f11e153]: 01 contracts available
+            - generic [ref=f11e154]: no names. no questions.
+      - region "network map window" [ref=f11e155]:
+        - generic [ref=f11e156]:
+          - generic [ref=f11e157]:
+            - generic [ref=f11e160]: network map
+            - generic [ref=f11e161]: discovered nodes
+          - generic [ref=f11e162]:
+            - button "Pop out network map" [ref=f11e163] [cursor=pointer]
+            - button "Minimize network map" [ref=f11e166] [cursor=pointer]
+        - generic [ref=f11e169]:
+          - generic [ref=f11e170]:
+            - generic [ref=f11e171]: NETWORK TOPOLOGY
+            - generic [ref=f11e172]: 01 NODES
+          - img "Discovered fictional network nodes" [ref=f11e173]:
+            - generic "you (parking lot) · you · owned" [ref=f11e174]:
+              - generic [ref=f11e177]: you (parking lot)
+              - generic [ref=f11e178]: LOCALHOST
+          - generic [ref=f11e179]: Run scan to discover the network.
+          - generic [ref=f11e180]:
+            - generic [ref=f11e181]: ● owned
+            - generic [ref=f11e182]: ○ discovered
+            - generic [ref=f11e183]: LOCAL SIMULATION
+      - region "signal monitor window" [ref=f11e184]:
+        - generic [ref=f11e185]:
+          - generic [ref=f11e186]:
+            - generic [ref=f11e189]: signal monitor
+            - generic [ref=f11e190]: passive telemetry
+          - generic [ref=f11e191]:
+            - button "Pop out signal monitor" [ref=f11e192] [cursor=pointer]
+            - button "Minimize signal monitor" [ref=f11e195] [cursor=pointer]
+        - generic [ref=f11e198]:
+          - generic [ref=f11e199]:
+            - generic [ref=f11e200]: TRACE
+            - generic [ref=f11e201]: 00%
+          - progressbar "Trace level" [ref=f11e202]
+          - generic [ref=f11e203]:
+            - generic [ref=f11e204]: ● IDLE
+            - generic [ref=f11e205]: signal quiet
+          - generic [ref=f11e206]: MISSION OBJECTIVES
+          - paragraph [ref=f11e208]: Take a contract to begin.
+    - generic [ref=f11e209]:
+      - generic [ref=f11e210]: ALL CONNECTIONS ARE FICTIONAL
+      - generic [ref=f11e211]: YOUR MACHINE. YOUR CONSEQUENCES.
+    - generic [ref=f11e212]:
+      - button "Open terminal" [ref=f11e213] [cursor=pointer]: u_
+      - navigation "Desktop windows" [ref=f11e214]:
+        - button "Open terminal" [pressed] [ref=f11e215] [cursor=pointer]:
+          - generic [ref=f11e218]: terminal
+        - button "Open ghost" [pressed] [ref=f11e221] [cursor=pointer]:
+          - generic [ref=f11e224]: ghost
+        - button "Open contracts" [pressed] [ref=f11e227] [cursor=pointer]:
+          - generic [ref=f11e230]: contracts
+        - button "Open network map" [pressed] [ref=f11e233] [cursor=pointer]:
+          - generic [ref=f11e236]: network
+        - button "Open signal monitor" [pressed] [ref=f11e239] [cursor=pointer]:
+          - generic [ref=f11e242]: trace
+        - button "Open debrief" [ref=f11e245] [cursor=pointer]:
+          - generic [ref=f11e248]: debrief
+      - generic [ref=f11e250]:
+        - generic [ref=f11e252]: LOCAL SESSION
+        - generic [ref=f11e253]: "01"
+  - status "Booting undercity desktop. Press any key to skip." [ref=f11e254] [cursor=pointer]:
+    - generic [ref=f11e255]: u_
+    - generic [ref=f11e256]: UNDERCITY / PERSONAL SYSTEM
+    - generic [ref=f11e257]: press any key or click to skip

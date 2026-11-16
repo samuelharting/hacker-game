@@ -8,12 +8,13 @@ import { createMap } from './map';
 import { createDebrief } from './debrief';
 import { WindowManager, windowIds, windowMeta } from './windows';
 import { boot } from './boot';
+import { createBackdrop } from './backdrop';
 
 export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void) {
   const desktop = el('main', `desktop${standalone ? ' popout-desktop' : ''}`);
   const topbar = el('header', 'topbar');
   const brand = el('div', 'system-brand');
-  brand.append(el('span', 'brand-mark', 'u_'), el('span', '', 'undercity'), el('span', 'system-version', 'OS / 0.9.7'));
+  brand.append(el('span', 'brand-mark', '◣'), el('span', 'brand-name', 'UNDERCITY'), el('span', 'system-version', 'undr-linux 0.9.7'));
   const user = el('span', 'topbar-user');
   const balance = el('span', 'wallet');
   balance.setAttribute('aria-label', 'Wallet balance');
@@ -35,7 +36,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   heading.append(headingLeft, headingRight);
   const workspace = el('div', 'workspace');
   const taskbar = el('footer', 'taskbar');
-  const launcher = button('u_', 'dock-launcher', () => manager.open('terminal'));
+  const launcher = button('◣', 'dock-launcher', () => manager.open('terminal'));
   launcher.title = 'Open terminal';
   launcher.setAttribute('aria-label', 'Open terminal');
   const dock = el('nav', 'dock');
@@ -57,6 +58,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   }));
   desktop.append(topbar, heading, workspace, statusbar, taskbar, disconnected, toast, el('div', 'crt-overlay'), el('div', 'danger-vignette'));
   root.append(desktop);
+  const backdrop = standalone ? null : createBackdrop(desktop);
   const manager = new WindowManager(workspace, dock, popout, standalone);
   const factories: Record<WindowId, () => View<GameState>> = {
     terminal: () => createTerminal(dispatch),
@@ -86,7 +88,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     ai: s => [s.chat, s.flags.aiOffline, s.flags.ghostOffline],
     forum: s => s.forum,
     trace: s => [Math.floor(s.trace * 10), s.traceRate, s.jobPhase, s.objectives],
-    map: s => s.map,
+    map: s => [s.map, s.terminal.length],
     debrief: s => [s.debrief, s.jobPhase],
   };
   function render(): void {
@@ -101,6 +103,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     camera.title = s.flags.webcam ? 'Webcam activity detected' : 'Webcam inactive';
     camera.setAttribute('aria-label', camera.title);
     desktop.classList.toggle('desktop-critical', s.trace > 85);
+    backdrop?.setTrace(s.trace);
     for (const [id, view] of views) {
       const key = JSON.stringify(selectors[id](s));
       if (keys.get(id) === key) continue;
@@ -140,6 +143,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
       clearInterval(clockTimer);
       clearTimeout(toastTimer);
       views.forEach(view => view.destroy?.());
+      backdrop?.destroy();
       manager.destroy();
     },
   };

@@ -80,7 +80,7 @@ export class WindowManager {
       forum: { x: 0, y: top + gap, width: forum, height: h - top - gap },
       map: { x: forum + gap, y: top + gap, width: map, height: h - top - gap },
       trace: { x: forum + map + gap * 2, y: top + gap, width: w - forum - map - gap * 2, height: h - top - gap },
-      debrief: { x: Math.max(0, (w - 640) / 2), y: Math.max(0, (h - 560) / 2), width: Math.min(w, 640), height: Math.min(h, 560) },
+      debrief: { x: Math.max(0, (w - 760) / 2), y: Math.max(0, (h - 720) / 2), width: Math.min(w, 760), height: Math.min(h, 720) },
     };
     return defaults[id];
   }
