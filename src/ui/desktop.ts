@@ -35,6 +35,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     if (!sound) return;
     const mute = button(sound.muted ? 'sound off' : 'sound on', 'mute-button', () => { mute.textContent = sound.toggle() ? 'sound off' : 'sound on'; });
     mute.title = 'Toggle sound';
+    window.addEventListener('undercity:mute', (e) => { mute.textContent = (e as CustomEvent<boolean>).detail ? 'sound off' : 'sound on'; });
     tray.prepend(mute);
   });
   const account = el('div', 'account-info');
@@ -89,7 +90,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   const backdrop = standalone ? null : createBackdrop(desktop);
   const ending = standalone ? null : createEnding(root, dispatch);
   const tutorial = standalone ? null : createTutorial(root, dispatch);
-  const settingsPanel = standalone ? null : createSettingsPanel(root, { dispatch, preview: () => sound?.preview(), topbarSlot: tray });
+  const settingsPanel = standalone ? null : createSettingsPanel(root, { dispatch, preview: () => sound?.preview(), topbarSlot: tray, sound: sound ?? undefined });
   if (standalone) applySettingsToDom(appSettings().get());
   const manager = new WindowManager(workspace, dock, popout, standalone);
   const factories: Record<WindowId, () => View<GameState>> = {

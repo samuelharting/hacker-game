@@ -54,7 +54,7 @@ function slider(label: string, min: number, max: number, step: number, fmt: (v: 
   return { row, sync(v: number) { if (document.activeElement !== input) input.value = String(v); out.textContent = fmt(v); } };
 }
 
-export function createSettingsPanel(root: HTMLElement, opts: { dispatch: (a: Action) => void; preview?: () => void; topbarSlot: HTMLElement }) {
+export function createSettingsPanel(root: HTMLElement, opts: { dispatch: (a: Action) => void; preview?: () => void; topbarSlot: HTMLElement; sound?: { readonly muted: boolean; toggle(): boolean } }) {
   const prefs = appSettings();
   const overlay = el('div', 'settings-panel');
   overlay.hidden = true;
@@ -73,13 +73,17 @@ export function createSettingsPanel(root: HTMLElement, opts: { dispatch: (a: Act
     const now = performance.now();
     if (now - previewT > 120) { previewT = now; opts.preview?.(); }
   });
+  const soundRow = segmented('Sound', ['off', 'on'] as const, (v) => { if (opts.sound && (v === 'off') !== opts.sound.muted) opts.sound.toggle(); });
+  const syncSound = () => soundRow.sync(opts.sound?.muted ? 'off' : 'on');
+  syncSound();
+  window.addEventListener('undercity:mute', syncSound);
   const crt = segmented('CRT effect', CRT_LEVELS, (v) => prefs.set({ crt: v }));
   const sens = slider('Mouse sensitivity', SENS_MIN, SENS_MAX, 0.1, (v) => `x${v.toFixed(1)}`, (v) => prefs.set({ sensitivity: v }));
   const motion = segmented('Reduced motion', ['off', 'on'] as const, (v) => prefs.set({ reducedMotion: v === 'on' }));
   let tutOn = true;
   const tut = segmented('Tutorial', ['off', 'on'] as const, (v) => opts.dispatch({ type: 'tutorial', op: v === 'on' ? 'on' : 'skip' }));
   const foot = el('p', 'settings-foot', 'saved on this computer. the tutorial setting is part of your save.');
-  card.append(head, text.row, vol.row, crt.row, sens.row, motion.row, tut.row, foot);
+  card.append(head, text.row, ...(opts.sound ? [soundRow.row] : []), vol.row, crt.row, sens.row, motion.row, tut.row, foot);
   overlay.append(card);
   root.append(overlay);
 

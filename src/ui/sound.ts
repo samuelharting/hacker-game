@@ -31,6 +31,9 @@ export function createSound() {
       master = ctx.createGain();
       master.gain.value = level();
       master.connect(ctx.destination);
+      // the bed starts the moment the context first runs after a gesture (some starts never pass through unlock's promise)
+      const c = ctx;
+      c.onstatechange = () => { if (c.state === 'running' && !amb && navigator.userActivation?.hasBeenActive !== false) buildAmbience(c); };
     } catch { ctx = null; }
     return ctx;
   };
@@ -234,6 +237,7 @@ export function createSound() {
       muted = !muted;
       try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* optional */ }
       if (master) master.gain.value = level();
+      window.dispatchEvent(new CustomEvent('undercity:mute', { detail: muted })); // tray button + settings row stay in sync
       return muted;
     },
     update(s: GameState) {
