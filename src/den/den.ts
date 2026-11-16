@@ -498,6 +498,109 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     else screenGlow.color.set('#a9b8d6');
   }
 
+  // ---------------- den life: small touches that follow your progress ----------------
+  // a phone on the desk buzzes with forum DMs (new contracts waiting), the city outside goes
+  // from night to dawn as contracts get done, and a plant on the sill grows with them.
+  // 5 small meshes (phone body + screen, dawn glow, pot, baked leaves), no new lights, the phone screen only redraws when its count changes.
+  const phone = new THREE.Group();
+  const phoneBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.15), new THREE.MeshLambertMaterial({ color: '#15171c' }));
+  const phoneCanvas = document.createElement('canvas');
+  phoneCanvas.width = 64;
+  phoneCanvas.height = 128;
+  const phoneTex = new THREE.CanvasTexture(phoneCanvas);
+  phoneTex.colorSpace = THREE.SRGBColorSpace;
+  const phoneScreenMat = new THREE.MeshBasicMaterial({ map: phoneTex });
+  const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.135), phoneScreenMat);
+  phoneScreen.rotation.x = -Math.PI / 2;
+  phoneScreen.position.y = 0.0065;
+  phone.add(phoneBody, phoneScreen);
+  const PHONE_AT = new THREE.Vector3(-0.62, 0.768, -0.1);
+  phone.position.copy(PHONE_AT);
+  phone.rotation.y = 0.35;
+  let phoneCount = -1;
+  const drawPhone = (n: number) => {
+    const c = phoneCanvas.getContext('2d')!;
+    c.fillStyle = n ? '#0d1420' : '#050608';
+    c.fillRect(0, 0, 64, 128);
+    if (n) {
+      c.fillStyle = '#7fa3dc';
+      c.font = 'bold 13px "IBM Plex Mono", monospace';
+      c.fillText('forum', 8, 24);
+      c.fillStyle = '#f0c64a';
+      c.font = '44px "VT323", monospace';
+      c.fillText(String(Math.min(9, n)), 22, 74);
+      c.fillStyle = '#b2ae9f';
+      c.font = '11px "IBM Plex Mono", monospace';
+      c.fillText(n === 1 ? 'new DM' : 'new DMs', 8, 100);
+    }
+    phoneTex.needsUpdate = true;
+  };
+  // dawn: an additive sky glow in front of the night skyline, fading in with progress
+  const dawnTex = canvasTexture(8, 128, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#2a3f73');
+    g.addColorStop(0.55, '#c0627a');
+    g.addColorStop(0.85, '#f2a35e');
+    g.addColorStop(1, '#ffd08a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const dawnMat = new THREE.MeshBasicMaterial({ map: dawnTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const dawn = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 2.2), dawnMat);
+  dawn.position.set(-3.55, 1.6, 0.1);
+  dawn.rotation.y = Math.PI / 2;
+  const rainMat = rain.material as THREE.MeshBasicMaterial;
+  const nightWindow = new THREE.Color('#5c6f94');
+  const dawnWindow = new THREE.Color('#d9a27a');
+  // plant on the window sill: pot + three leaves, grows a little with every finished contract
+  const plant = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.07, 8), new THREE.MeshLambertMaterial({ color: '#8a4f35' }));
+  pot.position.y = 0.035;
+  const LB = new Baker(); // three leaves baked into one mesh
+  for (let i = 0; i < 3; i++) LB.add(new THREE.ConeGeometry(0.025, 0.16, 5), '#4f7a3a', [Math.cos(i * 2.1) * 0.015, 0.08, Math.sin(i * 2.1) * 0.015], [Math.sin(i * 2.1) * 0.35, 0, -Math.cos(i * 2.1) * 0.35]);
+  const leaves = LB.mesh();
+  leaves.position.y = 0.06;
+  plant.add(pot, leaves);
+  plant.position.set(-1.5, 0.95, 0.55);
+  scene.add(phone, dawn, plant);
+  let dawnK = 0;
+  let buzzT = 0;
+  let lastDmKey = '';
+  function updateLife(s: GameState | null, dt: number) {
+    if (!s) return;
+    const dark = s.ending === 'dark';
+    phone.visible = plant.visible = !dark;
+    // progress: share of the board you have finished
+    const total = s.forum.length || 1;
+    const done = s.forum.filter((p) => p.status === 'done').length;
+    const target = Math.min(1, done / Math.max(1, total - 1));
+    dawnK += (target - dawnK) * Math.min(1, dt * 0.8);
+    dawnMat.opacity = dawnK * 0.85;
+    dawn.visible = dawnK > 0.01;
+    rainMat.opacity = 1 - dawnK * 0.75;
+    if (!dark) windowLight.color.copy(nightWindow).lerp(dawnWindow, dawnK * 0.8);
+    const grow = 0.35 + 0.65 * Math.min(1, done / 4);
+    leaves.scale.set(grow, grow, grow);
+    // DMs: contracts waiting for you while you're between jobs
+    const idle = !s.activeJobId || s.jobPhase === 'paid';
+    const dms = idle ? s.forum.filter((p) => p.status === 'open').length : 0;
+    if (dms !== phoneCount) { phoneCount = dms; drawPhone(dms); }
+    const dmKey = s.forum.filter((p) => p.status === 'open').map((p) => p.id).join(',');
+    if (dmKey !== lastDmKey) { if (lastDmKey && dms) buzzT = 1.6; lastDmKey = dmKey; }
+    // buzz: a burst when a new DM lands, then a small nudge every few seconds while unread
+    if (dms && !reduced) {
+      if (buzzT <= 0 && t % 6 < dt) buzzT = 0.5;
+    } else buzzT = 0;
+    if (buzzT > 0) {
+      buzzT -= dt;
+      phone.position.set(PHONE_AT.x + Math.sin(t * 90) * 0.002, PHONE_AT.y, PHONE_AT.z + Math.cos(t * 70) * 0.002);
+      phoneScreenMat.color.setScalar(1);
+    } else {
+      phone.position.copy(PHONE_AT);
+      phoneScreenMat.color.setScalar(dms ? 0.75 : 1);
+    }
+  }
+
   // ---------------- state + interaction ----------------
   let mode: Mode = 'room';
   let focusScreen: ScreenId = 'terminal';
@@ -887,6 +990,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     if (!reduced) stripesWall.position.z = 0.3 + Math.sin(t * 1.3) * 0.25;
     updateUpgrades(s, dt);
     updateEnding(s);
+    updateLife(s, dt);
     // webcam LED
     const camOn = !!s?.flags.webcam && Math.floor(t * 4) % 2 === 0;
     ledMat.color.set(camOn ? '#ff3b2e' : '#2a1512');
@@ -909,7 +1013,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   }
   raf = requestAnimationFrame(frame);
   setMode('room');
-  if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; }, get laptopMap() { return laptopMap; }, toggleLaptop: () => toggleLaptop() };
+  if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; }, get laptopMap() { return laptopMap; }, renderer, get life() { return { dawn: dawnK, phone: phoneCount, buzzing: buzzT > 0, plant: leaves.scale.y }; }, lifeProps: [phone, dawn, plant], toggleLaptop: () => toggleLaptop() };
 
   return {
     state(s) {
