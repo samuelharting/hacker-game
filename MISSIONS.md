@@ -16,6 +16,11 @@ Every mission is a fictional story job solved with **technical CTF-style puzzles
 ## Fake-shell toolkit (engine, in-memory files only)
 `grep`, `sort`, `uniq -c`, `head`/`tail`, `wc`, `base64 -d`, `xxd`/hex decode, `strings`, `file`, `hashid` (identify hash type), `crack <hash> <wordlist>` (game-side, against in-memory wordlists), `find`, `ls -la` with permissions, `sql "<SELECT ...>"` (SQL-lite on fake tables), `pcap read` (fake capture viewer), pipes `|`.
 
+## Realistic tool look (simulated)
+- `nmap`-style scanner: output formatted like the real tool (PORT / STATE / SERVICE / VERSION, host up lines, `-sV`/`-p` flags, timing), run against fictional in-game hosts only.
+- Wireshark-style packet viewer window: a packet list (No., Time, Source, Destination, Protocol, Info), a detail pane and a hex pane, display filters like `http`, `tcp.port == 23`, plus "follow stream". It reads fake captures stored in game data.
+- Mostly driven through ghost: "scan the box" makes ghost run the scanner, and "check the capture for creds" makes ghost open the viewer, apply a filter and point out the line. The player can run them by hand too.
+
 ## Ghost (AI-first)
 The player prompts ghost in plain words. Ghost runs the real toolkit commands, shows the exact command it ran, and explains it. Sometimes it uses the wrong flag or misreads the output, so the player has to verify. Some jobs take ghost offline, and the player types it all by hand.
 
