@@ -11,6 +11,7 @@ import { neonGuestCapture, pcapNode } from './captures';
 import { resolve, type Packet } from './shell';
 import { INVESTIGATIONS } from './missions';
 import { applySave } from './save';
+import { countCommand, freshStats, recordRun } from './stats';
 import { helpFor } from './help';
 import { freshMemory, memoryContext, memoryIntro } from './ghostMemory';
 import type { ClueEvent, Investigation } from './missions/types';
@@ -71,6 +72,7 @@ export interface Internal {
   stuckT: number;
   nudged: boolean;
   asideSaid: boolean; // ghost's trust aside already said on this job
+  runT: number; // played seconds since taking this job (saved with it, for fastest runs)
 }
 
 function freshState(): GameState {
@@ -125,6 +127,7 @@ function freshState(): GameState {
     ending: null,
     ai: { mode: 'sim', configured: null, model: 'deepseek/deepseek-chat', tokens: 0, requests: 0, cap: 30, pending: false },
     ghost: freshMemory(),
+    stats: freshStats(),
     resets: 0,
   };
 }
@@ -165,6 +168,7 @@ function freshInternal(hosts: Host[] = neonGymHosts()): Internal {
     stuckT: 0,
     nudged: false,
     asideSaid: false,
+    runT: 0,
   };
 }
 
@@ -455,6 +459,8 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     s.jobPhase = 'paid';
     s.traceRate = 0;
     w.connected = null;
+    s.stats = { ...s.stats, jobsClosed: s.stats.jobsClosed + 1 };
+    if (id) s.stats = recordRun(s.stats, id, w.runT);
     s.xmr = +(s.xmr + pay).toFixed(3);
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'done' } : p));
     if (!m) objective('out');
@@ -498,6 +504,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
   function burn(wrongCall = false) {
     const m = w.mission;
     s.jobPhase = 'burned';
+    s.stats = { ...s.stats, burns: s.stats.burns + 1 };
     s.flags = { ...s.flags, chooseEnding: false };
     s.traceRate = 0;
     w.connected = null;
@@ -538,7 +545,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
 
   // ---- mid-contract save / resume ----------------------------------------
   const BITS = ['scanned', 'scannedSignage', 'readNotes', 'sniffed', 'foundOnsite', 'usedCrack', 'touchedCam', 'trustedFakePass', 'logsWiped', 'askedGhost'] as const;
-  const NUMS = ['cmdsInside', 'triages', 'ghostSlips', 'caughtSlips'] as const;
+  const NUMS = ['cmdsInside', 'triages', 'ghostSlips', 'caughtSlips', 'runT'] as const;
 
   function jobSnapshot(): JobSave | null {
     if (!s.activeJobId || !['briefed', 'recon', 'inside', 'exfil'].includes(s.jobPhase)) return null;
@@ -1259,6 +1266,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
   function dispatch(a: Action) {
     switch (a.type) {
       case 'term':
+        if (a.input.trim()) s.stats = countCommand(s.stats, a.input);
         runCommand(a.input);
         break;
       case 'chat': {
@@ -1311,6 +1319,9 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         buy(a.id);
         break;
       case 'tick': {
+        // play time + this job's run clock, kept quietly (no emit just for these)
+        s.stats.playT += a.dt;
+        if (s.activeJobId && ['briefed', 'recon', 'inside', 'exfil'].includes(s.jobPhase)) w.runT += a.dt;
         const nudged = stuckNudge(a.dt);
         if (webcamTimer > 0) {
           webcamTimer -= a.dt;

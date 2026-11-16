@@ -73,7 +73,18 @@ export interface GameState {
   ending: 'expose' | 'dark' | 'flip' | null; // finale choice (room + ending screen react to it)
   pcap: PcapView | null; // packet viewer ("sharkfin") state, synced to pop-outs and the den CRT
   ghost: GhostMemory; // ghost's long-term memory (past cases + how often you caught its slips)
+  stats: PlayerStats; // Profile tab stats (jobs closed, burns, play time, commands, fastest runs), saved
   resets: number; // bumps on every new game (boot menu, ending card, terminal `reset`) so the den can replay the cold open; kept across load, never saved
+}
+
+/** Profile stats. Times are in played seconds (engine ticks), not wall clock. */
+export interface PlayerStats {
+  jobsClosed: number;
+  burns: number;
+  playT: number; // seconds played
+  commands: number; // terminal commands the player typed (ghost-run ones don't count)
+  verbs: Record<string, number>; // per first word, capped at 40 verbs
+  fastest: Record<string, number>; // job id -> fastest clean run (closed without burning), seconds from taking it
 }
 
 /** What ghost remembers across contracts. Plain JSON, saved with the campaign. */
@@ -174,6 +185,7 @@ export interface SaveData {
   chat: ChatMsg[];
   job?: JobSave | null; // the contract in progress (absent in older saves)
   ghost?: GhostMemory; // absent in older saves
+  stats?: PlayerStats; // absent in older saves
 }
 
 /** Mid-contract snapshot, plain JSON only. Hosts, case files and captures are rebuilt from the mission definitions. */

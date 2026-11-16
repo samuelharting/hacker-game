@@ -1,6 +1,8 @@
 import type { Action, ForumPost, GameState } from '../contract';
 import { ACHIEVEMENTS, SHOP, TITLES, titleFor } from '../contract';
 import { button, el, icon, type View } from './dom';
+import { favoriteCommand, fmtDuration } from '../engine/stats';
+import { trustLabel } from '../engine/ghostMemory';
 
 /** Why a contract is still locked: the rep gate and/or which story job has to come first. */
 export function lockedWhy(post: ForumPost, s: GameState): string {
@@ -75,7 +77,7 @@ export function createForum(dispatch: (action: Action) => void): View<GameState>
     const gig = button(s.gig ? 'gig running: check the terminal' : 'grab a side gig (cipher puzzle)', 'market-buy', () => dispatch({ type: 'term', input: 'gig' }));
     gig.disabled = !!s.gig;
     card.append(gig);
-    wrap.append(card, el('h3', 'bbs-h3', `achievements ${s.achievements.length}/${ACHIEVEMENTS.length}`));
+    wrap.append(card, el('h3', 'bbs-h3', 'stats'), statsGrid(s), el('h3', 'bbs-h3', `achievements ${s.achievements.length}/${ACHIEVEMENTS.length}`));
     const grid = el('div', 'ach-grid');
     for (const a of ACHIEVEMENTS) {
       const got = s.achievements.includes(a.id);
@@ -85,6 +87,36 @@ export function createForum(dispatch: (action: Action) => void): View<GameState>
     }
     wrap.append(grid);
     content.append(wrap);
+  }
+  function statsGrid(s: GameState): HTMLElement {
+    const st = s.stats;
+    const fav = favoriteCommand(st);
+    const grid = el('dl', 'stat-grid');
+    const row = (k: string, v: string, sub?: string) => {
+      const cell = el('div', 'stat');
+      cell.append(el('dt', '', k), el('dd', '', v));
+      if (sub) cell.append(el('small', '', sub));
+      grid.append(cell);
+    };
+    row('jobs closed', String(st.jobsClosed));
+    row('burns', String(st.burns));
+    row('time played', fmtDuration(st.playT));
+    row('commands typed', String(st.commands));
+    row('ghost slips caught', `${s.ghost.caught}/${s.ghost.slips}`, trustLabel(s.ghost));
+    row('favorite command', fav ? fav.verb : '-', fav ? `typed ${fav.count}x` : undefined);
+    const runs = el('div', 'stat stat-runs');
+    runs.append(el('dt', '', 'fastest clean run (closed without a burn)'));
+    const list = el('ul', 'stat-run-list');
+    const done = s.forum.filter((p) => st.fastest[p.id] !== undefined);
+    for (const p of done) {
+      const li = el('li');
+      li.append(el('span', '', p.title.split('//')[0].trim()), el('strong', '', fmtDuration(st.fastest[p.id])));
+      list.append(li);
+    }
+    if (!done.length) list.append(el('li', 'stat-empty', 'close a contract to set a time.'));
+    runs.append(list);
+    grid.append(runs);
+    return grid;
   }
   function render(): void {
     content.replaceChildren();

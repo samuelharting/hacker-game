@@ -111,6 +111,16 @@
 .rep-bar { height: 10px; background: #2a2414; border: 1px solid #6b5a22; }
 .rep-fill { height: 100%; background: linear-gradient(90deg, #b39446, #f0c64a); }
 .bbs-h3 { color: #f3dc9a; font-size: 14px; margin: 12px 0 6px; text-transform: uppercase; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; }
+.stat { border: 1px solid #3a321a; background: #16140d; padding: 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat dt { color: #8f8566; font-size: 11px; text-transform: uppercase; }
+.stat dd { margin: 0; color: #f0c64a; font-size: 18px; overflow-wrap: anywhere; }
+.stat small { color: #a39a78; font-size: 11px; }
+.stat-runs { grid-column: 1 / -1; }
+.stat-run-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: #d8cfa8; }
+.stat-run-list li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dotted #3a321a; padding-bottom: 2px; }
+.stat-run-list strong { color: #f0c64a; font-variant-numeric: tabular-nums; }
+.stat-run-list .stat-empty { color: #6d6650; border: 0; }
 .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
 .ach { border: 1px dashed #3a321a; padding: 8px; display: flex; flex-direction: column; gap: 3px; color: #6d6650; font-size: 12px; }
 .ach strong { font-size: 13px; }

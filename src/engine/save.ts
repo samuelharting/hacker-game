@@ -1,6 +1,7 @@
 // Save / load of campaign progress. Pure functions; the storage itself is injected
 // (localStorage in the browser, a Map in tests). Fictional game data only.
 import type { GameState, GhostMemory, JobSave, SaveData } from '../contract';
+import { freshStats, parseStats } from './stats';
 
 export const SAVE_KEY = 'undercity.save';
 export const SAVE_VERSION = 1;
@@ -31,6 +32,7 @@ export function toSave(s: GameState, now = Date.now(), job: JobSave | null = nul
     chat: s.chat.slice(-20),
     job,
     ghost: { slips: s.ghost.slips, caught: s.ghost.caught, cases: s.ghost.cases.slice(-20).map((c) => ({ ...c })) },
+    stats: parseStats(s.stats),
   };
 }
 
@@ -103,6 +105,7 @@ export function parseSave(raw: string | null): SaveData | null {
       chat: Array.isArray(d.chat) ? d.chat.filter((m) => m && typeof m.text === 'string').slice(-20) : [],
       job: parseJob(d.job),
       ghost: parseGhost(d.ghost),
+      stats: parseStats(d.stats),
     };
   } catch {
     return null;
@@ -123,6 +126,7 @@ export function applySave(fresh: GameState, d: SaveData): GameState {
     gigsSolved: d.gigsSolved,
     ending: d.ending,
     ghost: d.ghost ? parseGhost(d.ghost) : fresh.ghost,
+    stats: d.stats ? parseStats(d.stats) : freshStats(),
     flags,
     forum: fresh.forum.map((p) => {
       const st = d.forum[p.id];
