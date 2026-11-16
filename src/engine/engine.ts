@@ -248,6 +248,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
     const post = s.forum.find((p) => p.id === id);
     if (!post || post.status !== 'open') return;
     if (s.activeJobId && s.jobPhase !== 'paid' && s.jobPhase !== 'burned') return;
+    // walking away from a burned contract puts it back on the board for later
+    if (s.jobPhase === 'burned' && s.activeJobId && s.activeJobId !== id) s.forum = s.forum.map((p) => (p.id === s.activeJobId ? { ...p, status: 'open' } : p));
     const def = INVESTIGATIONS.find((m) => m.id === id) ?? null;
     // fresh per-job state; your relay box keeps its files between jobs
     const relay = w.relay;
@@ -357,6 +359,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
       if (w.foundOnsite) unlock('onfoot');
     }
     s.event = null;
+    s.pcap = null; // give the right CRT back to the contract board
     s.debrief = m ? m.debrief({ found: w.found, win: true, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : buildDebrief();
     unlockPosts();
     if (m) return;
@@ -380,6 +383,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     if (!wrongCall) unlock('burned');
     s.event = null;
     say({ from: 'model', text: wrongCall ? "wrong name. the real one heard us coming. read the debrief, then `retry`." : "we're burned. pull the plug. read the debrief, then `retry` and try a quieter route." });
+    s.pcap = null;
     s.debrief = m ? m.debrief({ found: w.found, win: false, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : buildDebrief();
   }
 
@@ -511,6 +515,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
             'disconnect           leave the host',
             'gig / shift <n> / solve <text>   side gig: crack a caesar cipher for cash',
             'shop / buy <item>    black market upgrades',
+            'investigations: evidence (case notes)   accuse <name> (close the case, wrong name = blown)',
+            'packet viewer: pcap read <file> | wireshark <file>   pcap filter <expr>   pcap follow <n>   pcap close',
             'status, whoami, rep, achievements, clear, retry, reset',
           ].join('\n'),
           'sys',
@@ -641,6 +647,10 @@ export function createEngine(): Engine & { _internal(): Internal } {
   function needJob(): boolean {
     if (!s.activeJobId) {
       out('no active contract. pick one on the board first.', 'warn');
+      return false;
+    }
+    if (s.jobPhase === 'paid') {
+      out('that contract is closed and paid. take a new one from the board.', 'warn');
       return false;
     }
     return true;
@@ -887,6 +897,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     const h = w.connected;
     if (!h) return out('connect to a host first.', 'err');
     if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied.', 'err');
+    if (w.mission) return out("nothing to wipe: you're on these boxes with the client's blessing. the culprit is the one who should worry about logs.", 'sys');
     if (h.id !== 'sign' && !(has('scrubber') && w.authed.has('sign'))) return out('nothing worth wiping here. the logs that matter are on signage-ctl.', 'warn');
     s.log = [];
     w.logsWiped = true;

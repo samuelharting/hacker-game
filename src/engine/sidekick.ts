@@ -30,7 +30,7 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
   if (has(t, 'shop', 'market', 'buy', 'upgrade')) {
     return { text: "here's the black market list. the quiet relay is the best first buy, trust me.", run: ['shop'] };
   }
-  if (s.jobPhase === 'paid') return { text: "job's done. lay low, do a side gig (`gig`), or hit the black market (`shop`).", run: [] };
+  if (s.jobPhase === 'paid') return { text: "job's done. check the board for the next contract, do a side gig (`gig`), or hit the black market (`shop`).", run: [] };
 
   if (!s.activeJobId) {
     return { text: s.forum.some((p) => p.id === 'neon-gym' && p.status === 'open') ? 'no contract yet. open the board and take the neon gym job, it\'s an easy first one.' : 'no contract yet. check the board.', run: [] };

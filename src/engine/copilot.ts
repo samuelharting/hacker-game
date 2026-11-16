@@ -122,8 +122,11 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
 
   const dupe = has(t, 'same', 'duplicate', 'reuse', 'shared', 'shares', 'match');
   if (dupe && c.tables && Object.keys(c.tables).length) return dupeTriage(t, c);
-  const triage = has(t, 'weird', 'odd', 'suspicious', 'outlier', 'anomal', 'triage', 'analy', 'impossible', 'fake', 'who did', "who's", 'who is', 'most', 'top', 'summar', 'count', 'strange', 'sus');
+  // whole words only: "account" is not "count", "laptop" is not "top", "suspects" is not "sus"
+  const triage = /\b(weird|odd|suspicious|outliers?|anomal\w*|triage|analy[sz]\w*|impossible|fake|most|top|summari[sz]\w*|count|strange|sus)\b/.test(t);
   if (!triage) return null;
+  const aboutData = !!file || /\b(log|logs|file|files|rows?|table|tables|database|db|sql|csv)\b/.test(t);
+  if (!aboutData) return null;
   if (c.tables && Object.keys(c.tables).length && (has(t, 'table', 'database', 'db', 'sql') || !file)) return sqlTriage(t, c);
   if (!file) {
     const logs = Object.keys(c.fs).filter((k) => /\.(log|csv|txt)$/.test(k));
