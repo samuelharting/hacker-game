@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import type { Action, GameState, WindowId } from '../contract';
 import { titleFor } from '../contract';
 import { Baker, canvasTexture, makeRenderer } from '../three/build';
-import { Screen, type ScreenId } from './screens';
+import { Screen, setScreenLook, type ScreenId } from './screens';
+import { CANVAS_TEXT, appSettings } from '../ui/settings';
 import { createGym, type Gym } from './gym';
 import { createGarage } from './garage';
 
@@ -56,7 +57,18 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   scene.fog = new THREE.Fog('#06080c', 3.5, 9);
   const camera = new THREE.PerspectiveCamera(58, 1, 0.02, 40);
   camera.position.copy(SEAT);
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  // settings: reduced motion, mouse sensitivity, CRT text size + scanlines (applied live)
+  const prefs = appSettings();
+  let reduced = prefs.get().reducedMotion;
+  let sens = prefs.get().sensitivity;
+  const applyPrefs = () => {
+    const p = prefs.get();
+    reduced = p.reducedMotion;
+    sens = p.sensitivity;
+    setScreenLook(CANVAS_TEXT[p.text], p.crt);
+    layer.dataset.crt = p.crt;
+    dirty = true;
+  };
 
   // ---------------- room (one baked mesh) ----------------
   const B = new Baker();
@@ -638,6 +650,8 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   let syncNavFn: () => void = () => {};
   let state: GameState | null = null;
   let dirty = true;
+  applyPrefs();
+  const offPrefs = prefs.subscribe(applyPrefs);
   let redrawClock = 0;
   let t = 0;
   let yaw = 0;
@@ -776,8 +790,8 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     const r = renderer!.domElement.getBoundingClientRect();
     mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     if (mode !== 'room') return;
-    targetYaw = -mouse.x * 0.75;
-    targetPitch = BASE_PITCH + mouse.y * 0.3;
+    targetYaw = -mouse.x * 0.75 * sens;
+    targetPitch = BASE_PITCH + mouse.y * 0.3 * sens;
     ray.setFromCamera(mouse, camera);
     const hit = ray.intersectObjects(screenMeshes, false)[0];
     hovered = state?.ending === 'dark' ? null : (hit?.object.userData.screen as ScreenId) ?? null;
@@ -815,6 +829,11 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     if (e.key === 'Escape' && mode === 'focus') {
       e.preventDefault();
       backToRoom();
+      return;
+    }
+    if (e.key === 'Escape' && mode === 'room') {
+      e.preventDefault();
+      window.dispatchEvent(new Event('undercity:settings')); // Esc in the room = settings menu
       return;
     }
     const typing = (e.target as HTMLElement)?.closest?.('input, textarea');
@@ -1065,6 +1084,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     },
     destroy() {
       cancelAnimationFrame(raf);
+      offPrefs();
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keydown', onArrows, true);
       navEl.remove();

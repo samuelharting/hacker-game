@@ -1,6 +1,7 @@
 // Dim 3D backdrop behind the desktop: a slow wireframe terrain rolling toward
 // a faint horizon. Tints toward brick red and runs a sweep beam as trace rises.
 import * as THREE from 'three';
+import { appSettings } from './settings';
 
 const BLUE = new THREE.Color('#2a3b57');
 const RED = new THREE.Color('#6e2a22');
@@ -79,7 +80,7 @@ export function createBackdrop(host: HTMLElement): Backdrop {
   let trace = 0;
   let active = true;
   let shown = 0;
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const reduced = () => appSettings().get().reducedMotion;
   let raf = 0;
   let last = performance.now();
   let acc = 0;
@@ -110,14 +111,14 @@ export function createBackdrop(host: HTMLElement): Backdrop {
     terrainMat.color.copy(BLUE).lerp(RED, Math.pow(k, 1.3));
     terrainMat.opacity = 0.5 + k * 0.2;
     sunMat.color.copy(BLUE).lerp(RED, k);
-    if (!reduced) {
+    if (!reduced()) {
       z = (z + step * (0.8 + k * 2.2)) % SIZE;
       terrainA.position.z = z;
       terrainB.position.z = z - SIZE;
     }
     // sweep beam appears from 30% trace up
     const beamOn = Math.max(0, (k - 0.3) / 0.7);
-    if (!reduced) sweepZ = (sweepZ + step * (6 + k * 10)) % 40;
+    if (!reduced()) sweepZ = (sweepZ + step * (6 + k * 10)) % 40;
     beamWide.position.z = -30 + sweepZ;
     beamMat.opacity = beamOn * 0.18;
     renderer.render(scene, camera);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { GameState } from '../contract';
 import { Baker, canvasTexture } from '../three/build';
+import { appSettings } from '../ui/settings';
 import { GARAGE_NOTES, type GarageNote } from '../engine/missions/garage';
 import type { Gym } from './gym';
 import { CONE, GUARD_ROUTE, PILLARS, PILLAR_SIZE, SIGHT, SWEEP, lit, type Box } from './garageSight';
@@ -28,7 +29,7 @@ export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: G
   scene.background = new THREE.Color('#07080a');
   scene.fog = new THREE.Fog('#0b0b0c', 9, 30);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 60);
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const reduced = appSettings().get().reducedMotion; // settings (defaults to the OS preference)
 
   // ---------- world ----------
   const colliders: Box[] = [];
@@ -370,8 +371,9 @@ export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: G
     lastX = e.clientX;
     lastY = e.clientY;
     if (kpOpen) return;
-    yaw -= dx * 0.0025;
-    pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0025));
+    const sens = 0.0025 * appSettings().get().sensitivity;
+    yaw -= dx * sens;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * sens));
   };
   const onDown = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest('.garage-keypad')) return;

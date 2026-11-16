@@ -2,6 +2,7 @@
 // Keyboard clacks while typing, a short modem screech on connect, alarm pulses at high trace,
 // a cash chime on payouts, a buzz on errors, a sparkle on achievements.
 import type { GameState } from '../contract';
+import { appSettings } from './settings';
 
 const MUTE_KEY = 'undercity.muted';
 
@@ -10,6 +11,9 @@ export function createSound() {
   let master: GainNode | null = null;
   let muted = false;
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* optional */ }
+  // settings volume 0-100; 70 is the old fixed level
+  const level = () => (muted ? 0 : 0.5 * appSettings().get().volume / 100);
+  appSettings().subscribe(() => { if (master) master.gain.value = level(); });
   let lastLines = -1;
   let lastAch = -1;
   let lastXmr = -1;
@@ -21,7 +25,7 @@ export function createSound() {
     try {
       ctx = new AudioContext();
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.35;
+      master.gain.value = level();
       master.connect(ctx.destination);
     } catch { ctx = null; }
     return ctx;
@@ -99,10 +103,12 @@ export function createSound() {
 
   return {
     get muted() { return muted; },
+    /** a short click so the volume slider has something to hear */
+    preview() { if (ensure()) sfx.key(); },
     toggle() {
       muted = !muted;
       try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* optional */ }
-      if (master) master.gain.value = muted ? 0 : 0.35;
+      if (master) master.gain.value = level();
       return muted;
     },
     update(s: GameState) {

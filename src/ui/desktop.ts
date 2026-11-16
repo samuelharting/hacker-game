@@ -14,6 +14,8 @@ import { createSound } from './sound';
 import { createBackdrop } from './backdrop';
 import { createEnding } from './ending';
 import { createTutorial } from './tutorial';
+import { applySettingsToDom, createSettingsPanel } from './settingsPanel';
+import { appSettings } from './settings';
 
 export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void, bootMenu?: BootMenu) {
   const desktop = el('main', `desktop${standalone ? ' popout-desktop' : ''}`);
@@ -87,6 +89,8 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   const backdrop = standalone ? null : createBackdrop(desktop);
   const ending = standalone ? null : createEnding(root, dispatch);
   const tutorial = standalone ? null : createTutorial(root, dispatch);
+  const settingsPanel = standalone ? null : createSettingsPanel(root, { dispatch, preview: () => sound?.preview(), topbarSlot: tray });
+  if (standalone) applySettingsToDom(appSettings().get());
   const manager = new WindowManager(workspace, dock, popout, standalone);
   const factories: Record<WindowId, () => View<GameState>> = {
     terminal: () => createTerminal(dispatch),
@@ -153,6 +157,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     backdrop?.setTrace(s.trace);
     ending?.update(s);
     tutorial?.update(s);
+    settingsPanel?.update(s);
     for (const [id, view] of views) {
       const key = JSON.stringify(selectors[id](s));
       if (keys.get(id) === key) continue;
@@ -235,6 +240,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
       clearTimeout(toastTimer);
       views.forEach(view => view.destroy?.());
       backdrop?.destroy();
+      settingsPanel?.destroy();
       manager.destroy();
     },
   };

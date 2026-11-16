@@ -352,6 +352,7 @@ h1, h2, h3, p { margin: 0; }
 .den-layer::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
   background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.6) 100%); }
 .den-hud { position: absolute; inset: 0; pointer-events: none; z-index: 4; font-size: 16px; color: var(--text-2); }
+.den-hint span { white-space: nowrap; }
 .den-hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 22px; padding: 8px 16px; background: rgba(11,14,20,0.72); border: 1px solid var(--line); letter-spacing: 0.4px; }
 .den-hint kbd { font-family: var(--pixel); font-size: 22px; color: var(--bg); background: var(--bone); padding: 0 6px; margin-right: 6px; }
 .den-layer[data-mode='zoom-in'] .den-hint, .den-layer[data-mode='zoom-out'] .den-hint, .den-layer.in-gym .den-hint { display: none; }
@@ -516,3 +517,36 @@ h1, h2, h3, p { margin: 0; }
 /* zoomed into a CRT: keep the tutorial in the left gutter, clear of the glass and the prompt */
 .desktop.view-focus ~ .tutorial-banner { width: clamp(150px, 18vw, 250px); font-size: 12px; bottom: 120px; }
 .desktop.view-focus ~ .tutorial-banner .tutorial-head { font-size: 15px; }
+
+/* ===================== settings ===================== */
+/* text size: zoom the contents of the 2D windows (frames keep their size, so CRT pinning still fits) */
+.window-body, .tutorial-banner, .toast, .den-hint, .den-tip, .event-banner { zoom: var(--ui-zoom, 1); }
+/* CRT effect strength */
+html[data-crt='off'] .crt-overlay, html[data-crt='off'] .den-layer::after, html[data-crt='off'] .desktop.view-focus .workspace::after { display: none; }
+html[data-crt='high'] .crt-overlay { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.38) 0 1px, transparent 1px 3px); }
+html[data-crt='high'] .den-layer::after { background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.3) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.75) 100%); }
+/* reduced motion from the menu (same as the OS media query) */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+
+.settings-gear { background: transparent; border: 1px solid var(--line-2); color: var(--bone); font-size: 17px; line-height: 1; padding: 3px 7px; letter-spacing: 1px; cursor: pointer; }
+.settings-gear:hover, .settings-gear[aria-expanded='true'] { background: var(--bone); color: var(--bg); }
+.room-gear { position: fixed; top: 12px; right: 14px; z-index: 9600; font-size: 22px; line-height: 1; padding: 6px 10px; background: rgba(11, 14, 20, 0.72); }
+.desktop:not(.view-den) ~ .room-gear { display: none; }
+.settings-panel { position: fixed; inset: 0; z-index: 300000; display: grid; place-items: center; background: rgba(3, 5, 8, 0.62); padding: 16px; }
+.settings-panel[hidden] { display: none; }
+.settings-card { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: #0d1119; border: 1px solid var(--line-2); border-top: 4px solid var(--bone); box-shadow: 8px 8px 0 #05070a; padding: 14px 20px 16px; font-size: calc(16px * var(--ui-zoom, 1)); color: var(--text); }
+.settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.settings-title { font-family: var(--pixel); font-size: 34px; letter-spacing: 4px; color: var(--bone); }
+.settings-close { background: transparent; border: 1px solid var(--line-2); color: var(--text-2); font-family: var(--pixel); font-size: 22px; padding: 0 10px; cursor: pointer; }
+.settings-close:hover { color: var(--bg); background: var(--bone); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid #1d2432; flex-wrap: wrap; }
+.set-label { color: var(--bone); }
+.set-seg { display: flex; }
+.set-opt { min-width: 52px; padding: 6px 12px; background: #141a26; color: var(--text-2); border: 1px solid var(--line-2); margin-left: -1px; font-family: 'IBM Plex Mono', monospace; font-size: 1em; cursor: pointer; }
+.set-opt:hover { color: var(--bone); background: #1b2333; }
+.set-opt.is-on { background: var(--bone); color: var(--bg); border-color: var(--bone); }
+.set-slide { display: flex; align-items: center; gap: 10px; }
+.set-range { width: 180px; accent-color: var(--bone); }
+.set-value { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: var(--amber); }
+.settings-foot { margin: 10px 0 0; color: var(--dim); font-size: 0.85em; }
+@media (max-width: 480px) { .set-range { width: 130px; } .set-opt { min-width: 40px; padding: 6px 8px; } }

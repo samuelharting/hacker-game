@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { GameState, MapNode } from '../contract';
 import { el, type View } from './dom';
+import { appSettings } from './settings';
 
 const C = {
   idle: new THREE.Color('#5d7fb3'),
@@ -13,7 +14,7 @@ const C = {
   sweep: new THREE.Color('#5d7fb3'),
 };
 
-const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const reduced = () => appSettings().get().reducedMotion;
 
 function geomFor(kind: MapNode['kind']): THREE.BufferGeometry {
   switch (kind) {

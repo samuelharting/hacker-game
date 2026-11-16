@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { GameState } from '../contract';
 import { Baker, canvasTexture } from '../three/build';
+import { appSettings } from '../ui/settings';
 
 export interface GymCallbacks {
   foundNote(): void;
@@ -33,7 +34,7 @@ export function createGym(layer: HTMLElement, cb: GymCallbacks, initial: GameSta
   scene.background = new THREE.Color('#090c13');
   scene.fog = new THREE.Fog('#090c13', 12, 34);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 80);
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const reduced = appSettings().get().reducedMotion; // settings (defaults to the OS preference)
 
   // ---------- world ----------
   const colliders: Box[] = [];
@@ -328,8 +329,9 @@ export function createGym(layer: HTMLElement, cb: GymCallbacks, initial: GameSta
     }
     lastX = e.clientX;
     lastY = e.clientY;
-    yaw -= dx * 0.0025;
-    pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0025));
+    const sens = 0.0025 * appSettings().get().sensitivity;
+    yaw -= dx * sens;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * sens));
   };
   const onDown = (e: MouseEvent) => {
     dragging = true;

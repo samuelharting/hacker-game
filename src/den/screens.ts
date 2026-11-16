@@ -15,6 +15,15 @@ const SAGE = '#86ab72';
 const FONT = '"IBM Plex Mono", Consolas, monospace';
 const PIXEL = '"VT323", "IBM Plex Mono", monospace';
 
+// player settings: text scale on the CRT canvases, scanline / vignette strength
+let TS = 1;
+let CRT: 'off' | 'low' | 'high' = 'low';
+const px = (n: number) => Math.round(n * TS);
+export function setScreenLook(textScale: number, crt: 'off' | 'low' | 'high'): void {
+  TS = textScale;
+  CRT = crt;
+}
+
 export class Screen {
   readonly canvas = document.createElement('canvas');
   readonly ctx: CanvasRenderingContext2D;
@@ -42,16 +51,18 @@ export class Screen {
     else if (this.id === 'forum') drawBoard(ctx, w, h, s, t);
     else if (s.pcap && !this.showMap) drawShark(ctx, w, h, s, t); // the laptop runs the packet viewer while a capture is open
     else drawLaptop(ctx, w, h, s, t);
-    // scanlines + slight vignette
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = '#000';
-    for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
-    ctx.globalAlpha = 1;
-    const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.85);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.55)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    // scanlines + slight vignette (settings: off / low / high)
+    if (CRT !== 'off') {
+      ctx.globalAlpha = CRT === 'high' ? 0.3 : 0.16;
+      ctx.fillStyle = '#000';
+      for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+      ctx.globalAlpha = 1;
+      const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.85);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, CRT === 'high' ? 'rgba(0,0,0,0.7)' : 'rgba(0,0,0,0.55)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
     // high-trace glitch: horizontal tear bands
     if (glitch > 0) {
       const bands = Math.floor(glitch * 4);
@@ -102,17 +113,17 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 
 function drawTerminal(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState, t: number) {
   header(ctx, w, 'TERMINAL', s.handle);
-  ctx.font = `26px ${FONT}`;
+  ctx.font = `${px(26)}px ${FONT}`;
   ctx.textBaseline = 'alphabetic';
-  const lineH = 32;
+  const lineH = px(32);
   const rows: { text: string; color: string }[] = [];
   const colors: Record<string, string> = { in: BONE, out: '#b9b5a6', err: RED, sys: DIM, ok: SAGE, warn: AMBER };
   for (const l of s.terminal.slice(-40)) for (const r of wrap(ctx, l.text, w - 36)) rows.push({ text: r, color: colors[l.kind] ?? BONE });
-  const max = Math.floor((h - 90) / lineH);
+  const max = Math.floor((h - 90 - (lineH - 32)) / lineH);
   const view = rows.slice(-max);
   view.forEach((r, i) => {
     ctx.fillStyle = r.color;
-    ctx.fillText(r.text, 18, 62 + i * lineH);
+    ctx.fillText(r.text, 18, 62 + (lineH - 32) + i * lineH);
   });
   // prompt
   ctx.fillStyle = BLUE;
@@ -139,7 +150,8 @@ function drawChat(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameSt
   ctx.fillRect(0, 0, w, h);
   header(ctx, w, 'GHOST', 'encrypted');
   const SANS = '"Inter", "Segoe UI", system-ui, sans-serif';
-  ctx.font = `24px ${SANS}`;
+  ctx.font = `${px(24)}px ${SANS}`;
+  const lh = px(29);
   const maxW = w * 0.72;
   const msgs = s.chat.slice(-6);
   let y = h - 16;
@@ -147,7 +159,7 @@ function drawChat(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameSt
     const m = msgs[i];
     const lines = wrap(ctx, m.text, maxW - 28);
     const bw = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 28);
-    const bh = lines.length * 29 + 16;
+    const bh = lines.length * lh + 16;
     y -= bh + 10;
     const mine = m.from === 'you';
     const x = mine ? w - 18 - bw : m.from === 'model' ? 54 : (w - bw) / 2;
@@ -161,7 +173,7 @@ function drawChat(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameSt
       ctx.fill();
     }
     ctx.fillStyle = mine ? '#f2f5fb' : m.from === 'model' ? '#e3e6ee' : '#e7b3a8';
-    lines.forEach((l, j) => ctx.fillText(l, x + 14, y + 30 + j * 29));
+    lines.forEach((l, j) => ctx.fillText(l, x + 14, y + lh + 1 + j * lh));
   }
 }
 
@@ -192,26 +204,27 @@ function drawBoard(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameS
   let y = 124;
   // rows shrink to fit every contract above the trace strip
   const avail = h - 70 - y;
-  const rowH = Math.max(40, Math.min(64, Math.floor(avail / Math.max(1, s.forum.length))));
-  const k = rowH / 64;
+  const rowH = Math.max(px(40), Math.min(px(64), Math.floor(avail / Math.max(1, s.forum.length))));
+  const k = rowH / 64; // >1 when the text setting is large
   const fit = Math.floor(avail / rowH);
   const posts = s.forum.length > fit ? [...s.forum].sort((a, b) => order(a.status) - order(b.status)).slice(0, fit) : s.forum;
   posts.forEach((p, i) => {
     ctx.fillStyle = i % 2 ? '#16140d' : '#1b180f';
     ctx.fillRect(12, y, w - 24, rowH - 2);
-    ctx.font = `${Math.round(20 * Math.max(0.85, k))}px Verdana, sans-serif`;
+    ctx.font = `${Math.round(20 * Math.max(0.85 * TS, k))}px Verdana, sans-serif`;
     ctx.fillStyle = p.status === 'locked' ? '#6d6650' : p.status === 'done' ? '#86ab72' : '#f0c64a';
-    const title = p.title.length > 30 ? `${p.title.slice(0, 29)}…` : p.title;
+    const cap = Math.floor(30 / TS);
+    const title = p.title.length > cap ? `${p.title.slice(0, cap - 1)}…` : p.title;
     ctx.fillText(title, 20, y + 26 * k);
     const tw = ctx.measureText(title).width;
     ctx.fillRect(20, y + 26 * k + 4, tw, 2);
-    ctx.font = `${Math.round(16 * Math.max(0.85, k))}px Verdana, sans-serif`;
+    ctx.font = `${Math.round(16 * Math.max(0.85 * TS, k))}px Verdana, sans-serif`;
     ctx.fillStyle = '#7fb0e0';
     ctx.fillText(p.handle, 20, y + 52 * k);
     ctx.fillStyle = '#c9a227';
-    ctx.font = `${Math.round(20 * Math.max(0.85, k))}px ${FONT}`;
+    ctx.font = `${Math.round(20 * Math.max(0.85 * TS, k))}px ${FONT}`;
     ctx.fillText(`${p.payoutXmr.toFixed(2)}`, w - 150, y + 26 * k);
-    ctx.font = `${Math.round(15 * Math.max(0.85, k))}px Verdana, sans-serif`;
+    ctx.font = `${Math.round(15 * Math.max(0.85 * TS, k))}px Verdana, sans-serif`;
     ctx.fillStyle = '#8d8462';
     ctx.fillText(p.status.toUpperCase(), w - 150, y + 50 * k);
     y += rowH;
@@ -272,7 +285,7 @@ function drawLaptop(ctx: CanvasRenderingContext2D, w: number, h: number, s: Game
       ctx.lineTo(...b);
       ctx.stroke();
     }
-  ctx.font = `18px ${FONT}`;
+  ctx.font = `${px(18)}px ${FONT}`;
   for (const n of nodes) {
     const p = pos.get(n.id)!;
     ctx.fillStyle = n.owned ? SAGE : n.kind === 'camera' ? RED : '#6cc0b4';
@@ -296,16 +309,17 @@ function drawShark(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameS
   ctx.fillStyle = v.filter ? '#9be3a9' : '#6f6a78';
   ctx.fillText(v.filter ? v.filter : 'Apply a display filter ...', 18, 61);
   const colors: Record<string, [string, string]> = { HTTP: ['#1d3526', '#b7f0c0'], TLS: ['#24233a', '#c9c3f0'], DNS: ['#1b2c42', '#a9d4ff'], ARP: ['#37321c', '#f0e2a2'], TCP: ['#2a2238', '#d8c9ff'], UDP: ['#1b2c42', '#a9d4ff'] };
-  const rows = v.packets.slice(0, Math.max(4, Math.floor((h - 76 - 112) / 22)));
-  ctx.font = `15px ${FONT}`;
+  const rh = px(22);
+  const rows = v.packets.slice(0, Math.max(4, Math.floor((h - 76 - 112) / rh)));
+  ctx.font = `${px(15)}px ${FONT}`;
   rows.forEach((p, i) => {
-    const y = 76 + i * 22;
+    const y = 76 + i * rh;
     const [bg, fg] = colors[p.proto.toUpperCase()] ?? colors.TCP;
     ctx.fillStyle = p.n === v.selected ? '#f08aa8' : bg;
-    ctx.fillRect(10, y, w - 20, 21);
+    ctx.fillRect(10, y, w - 20, rh - 1);
     ctx.fillStyle = p.n === v.selected ? '#140d12' : fg;
     const line = `${String(p.n).padStart(3)} ${p.src.padEnd(13).slice(0, 13)} ${p.dst.padEnd(13).slice(0, 13)} ${p.proto.padEnd(5)} ${p.info}`;
-    ctx.fillText(line.slice(0, 62), 16, y + 16);
+    ctx.fillText(line.slice(0, Math.floor(62 / TS)), 16, y + rh - 6);
   });
   // fake hex block
   ctx.fillStyle = '#6f6a78';
