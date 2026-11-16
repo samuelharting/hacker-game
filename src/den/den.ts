@@ -662,7 +662,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   strap.rotation.set(-Math.PI / 2, 0, 0.6);
   strap.position.set(0.02, 0, -0.08);
   badge.add(badgeCard, strap);
-  badge.position.set(0.25, 0.762, -0.2);
+  badge.position.set(-0.26, 0.762, -0.36); // clear of the keyboard and mouse cords
   const movingBox = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), new THREE.MeshLambertMaterial({ color: '#8f7350' }));
   movingBox.position.set(0.1, 0.94, -0.6);
   movingBox.rotation.y = 0.2;
@@ -984,10 +984,16 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     tipEl.hidden = !hovered;
     if (hovered) {
       tipEl.textContent = `${labelFor(hovered)}  ·  click to use${hovered === 'map' && state?.pcap ? '  ·  m = map/capture' : ''}`;
-      tipEl.style.left = `${e.clientX + 16}px`;
-      tipEl.style.top = `${e.clientY + 14}px`;
+      placeTip(e.clientX + 16, e.clientY + 14);
     }
   };
+  /** hover tip, kept on screen (it grows with the text-size setting) */
+  function placeTip(x: number, y: number) {
+    const w = tipEl.offsetWidth || 240;
+    const h = tipEl.offsetHeight || 40;
+    tipEl.style.left = `${Math.max(8, Math.min(x, window.innerWidth - w - 8))}px`;
+    tipEl.style.top = `${Math.max(8, Math.min(y, window.innerHeight - h - 8))}px`;
+  }
   const onClick = () => {
     if (mode === 'room' && hovered) zoomInto(hovered, windowFor[hovered]);
   };
@@ -1052,8 +1058,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     const p = s.center.clone().project(camera);
     tipEl.hidden = false;
     tipEl.textContent = `${labelFor(id)}  ·  enter to use  ·  ← → to look${id === 'map' && state?.pcap ? '  ·  m = map/capture' : ''}`;
-    tipEl.style.left = `${Math.round((p.x * 0.5 + 0.5) * window.innerWidth) - 80}px`;
-    tipEl.style.top = `${Math.round((-p.y * 0.5 + 0.5) * window.innerHeight) + 120}px`;
+    placeTip(Math.round((p.x * 0.5 + 0.5) * window.innerWidth) - 80, Math.round((-p.y * 0.5 + 0.5) * window.innerHeight) + 120);
   }
   function step(dir: number) {
     const cur = order.indexOf(hovered ?? 'terminal');
@@ -1152,7 +1157,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     new THREE.Vector3(0.05, 1.32, 0.6), SEAT.clone(),
   ]);
   const introLook = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-3.6, 1.68, 0.05), new THREE.Vector3(-2.2, 1.45, -0.3), new THREE.Vector3(0, 1.0, -0.45),
+    new THREE.Vector3(-3.6, 1.68, 0.05), new THREE.Vector3(-2.2, 1.45, -0.3), new THREE.Vector3(0, 0.82, 0.1),
     new THREE.Vector3(0, 1.1, -0.42), lookTarget(new THREE.Vector3(), 0, BASE_PITCH),
   ]);
   let introT = -1;

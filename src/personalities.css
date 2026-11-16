@@ -130,8 +130,8 @@
 .window-ai .ran-commands code { font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 14px; color: #e6c46a; overflow-wrap: anywhere; }
 
 /* ghost settings: simulated / real AI segmented toggle + token counter */
-.ghost-mode { display: inline-flex; margin-left: auto; margin-right: 10px; border: 1px solid #2c3a52; border-radius: 999px; overflow: hidden; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
-.ghost-mode .mode-btn { border: 0; background: transparent; color: #8ea7cf; font: inherit; font-size: 12px; padding: 4px 11px; cursor: pointer; letter-spacing: 0.2px; }
+.ghost-mode { display: inline-flex; margin-left: auto; margin-right: 10px; border: 1px solid #2c3a52; border-radius: 999px; overflow: hidden; flex-shrink: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+.ghost-mode .mode-btn { border: 0; background: transparent; color: #8ea7cf; font: inherit; font-size: 12px; padding: 4px 11px; cursor: pointer; white-space: nowrap; letter-spacing: 0.2px; }
 .ghost-mode .mode-btn.active { background: #3e5f96; color: #f2f5fb; }
 .ghost-mode .mode-btn.unavailable:not(.active) { color: #5b6880; text-decoration: line-through; }
 .ghost-mode .mode-btn:focus-visible { outline: 1px solid #9db8e6; outline-offset: -2px; }

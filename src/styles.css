@@ -352,7 +352,7 @@ h1, h2, h3, p { margin: 0; }
 .den-layer::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
   background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.6) 100%); }
 .den-hud { position: absolute; inset: 0; pointer-events: none; z-index: 4; font-size: 16px; color: var(--text-2); }
-.den-hint span { white-space: nowrap; }
+.den-hint { width: max-content; max-width: calc((100vw - 32px) / var(--ui-zoom, 1)); flex-wrap: wrap; justify-content: center; row-gap: 6px; }
 .den-hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 22px; padding: 8px 16px; background: rgba(11,14,20,0.72); border: 1px solid var(--line); letter-spacing: 0.4px; }
 .den-hint kbd { font-family: var(--pixel); font-size: 22px; color: var(--bg); background: var(--bone); padding: 0 6px; margin-right: 6px; }
 .den-layer[data-mode='zoom-in'] .den-hint, .den-layer[data-mode='zoom-out'] .den-hint, .den-layer.in-gym .den-hint { display: none; }
@@ -520,7 +520,9 @@ h1, h2, h3, p { margin: 0; }
 
 /* ===================== settings ===================== */
 /* text size: zoom the contents of the 2D windows (frames keep their size, so CRT pinning still fits) */
-.window-body, .tutorial-banner, .toast, .den-hint, .den-tip, .event-banner { zoom: var(--ui-zoom, 1); }
+.window-body, .tutorial-banner, .toast, .den-hint, .event-banner { zoom: var(--ui-zoom, 1); }
+/* the hover tip is positioned from the mouse in px, so scale its font instead of zooming it */
+.den-tip { font-size: calc(25px * var(--ui-zoom, 1)); }
 /* CRT effect strength */
 html[data-crt='off'] .crt-overlay, html[data-crt='off'] .den-layer::after, html[data-crt='off'] .desktop.view-focus .workspace::after { display: none; }
 html[data-crt='high'] .crt-overlay { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.38) 0 1px, transparent 1px 3px); }
@@ -561,3 +563,4 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .den-layer[data-mode='intro'] .den-title span { animation: title-in 1.6s ease-out; }
 @keyframes title-in { from { opacity: 0; letter-spacing: 18px; } to { opacity: 1; letter-spacing: 6px; } }
 body.intro-playing .tutorial-banner, body.intro-playing .room-gear { display: none; }
+@media (max-width: 1400px) { .system-version { display: none; } }
