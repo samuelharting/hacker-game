@@ -120,6 +120,8 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
     return { text: r.out ? `found ${r.out.split('\n').length}:\n${r.out}` : 'nothing matches.', run: [line], why: 'find walks the whole filesystem and matches names.' };
   }
 
+  const dupe = has(t, 'same', 'duplicate', 'reuse', 'shared', 'shares', 'match');
+  if (dupe && c.tables && Object.keys(c.tables).length) return dupeTriage(t, c);
   const triage = has(t, 'weird', 'odd', 'suspicious', 'outlier', 'anomal', 'triage', 'analy', 'impossible', 'fake', 'who did', "who's", 'who is', 'most', 'top', 'summar', 'count', 'strange', 'sus');
   if (!triage) return null;
   if (c.tables && Object.keys(c.tables).length && (has(t, 'table', 'database', 'db', 'sql') || !file)) return sqlTriage(t, c);
@@ -239,6 +241,22 @@ function fileTriage(file: string, c: CopilotCtx): CopilotReply {
     fix: slipped ? fix : undefined,
     fixText: slipped ? fixLines.join(' ') : undefined,
   };
+}
+
+/** "does anyone share a hash / ip / wallet?": group by a column and look at the repeats. */
+function dupeTriage(t: string, c: CopilotCtx): CopilotReply {
+  const [name, rows] = Object.entries(c.tables!).find(([k]) => t.includes(k.replace(/s$/, ''))) ?? Object.entries(c.tables!)[0];
+  const keys = Object.keys(rows[0] ?? {});
+  const col = keys.find((k) => t.includes(k.replace(/_/g, ' ')) || t.includes(k)) ?? keys.find((k) => /hash/i.test(k) && /hash|password|pw/.test(t)) ?? keys.find((k) => /ip/i.test(k) && /\bip\b/.test(t)) ?? keys.find((k) => /hash/i.test(k)) ?? keys[1];
+  const who = keys.find((k) => /handle|user|name|initials|player/i.test(k)) ?? keys[0];
+  const group = `sql "SELECT ${col}, count(*) FROM ${name} GROUP BY ${col} ORDER BY count(*) DESC LIMIT 3"`;
+  const top = c.exec(group).out.split('\n')[2]?.split('|').map((x) => x.trim());
+  const run = [group];
+  if (!top || Number(top[1]) < 2) return { text: `no repeats in ${name}.${col}. every value is unique.`, run, why: `group by ${col} and count: anything above 1 is shared.` };
+  const detail = `sql "SELECT ${who}, ${col} FROM ${name} WHERE ${col} = '${top[0]}'"`;
+  run.push(detail);
+  const names = c.exec(detail).out.split('\n').slice(2, -1).map((l) => l.split('|')[0].trim());
+  return { text: `${top[1]} rows share the same ${col}: ${names.join(', ')}.`, run, why: `group by ${col} and count, then pull the rows behind the repeat.`, explain: 'unsalted hashes leak password reuse: the same password always gives the same hash. salts make every hash unique.' };
 }
 
 function sqlTriage(t: string, c: CopilotCtx): CopilotReply {
