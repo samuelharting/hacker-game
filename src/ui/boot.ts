@@ -62,6 +62,7 @@ export function boot(root: HTMLElement, menu?: BootMenu): void {
     overlay.remove();
     try { sessionStorage.setItem('undercity.booted', '1'); } catch { /* Optional storage. */ }
     root.querySelector<HTMLInputElement>('#terminal-command')?.focus({ preventScroll: true });
+    window.dispatchEvent(new Event('undercity:booted'));
   }
   function render(): void {
     buttons.forEach((b, i) => b.classList.toggle('is-picked', i === pick));

@@ -28,7 +28,7 @@ let autosave: Autosave<ReturnType<typeof createEngine>> | null = null;
 const bootMenu = saved ? {
   summary: saveSummary(saved, Object.keys(saved.forum).length),
   onContinue: () => { autosave?.game.dispatch({ type: 'load', save: saved }); autosave?.enable(); },
-  onNewGame: () => { autosave?.clear(); autosave?.enable(); autosave?.game.dispatch({ type: 'reset' }); },
+  onNewGame: () => { autosave?.clear(); autosave?.enable(); autosave?.game.dispatch({ type: 'reset' }); den?.intro(); },
 } : undefined;
 const desktop = createDesktop(root, popoutId, action => bridge.dispatch(action), id => bridge.popout(id), bootMenu);
 // The 3D den is the main view on the main tab. Pop-outs stay plain 2D windows.
@@ -42,6 +42,15 @@ if (!popoutId) {
     screenRect: r => desktop.setScreenRect(r),
   });
   desktop.setView(den ? 'den' : 'desktop');
+  // first run (no save yet): the cold open plays once per browser session after the boot text
+  if (!saved) {
+    let seen = false;
+    try { seen = sessionStorage.getItem('undercity.introSeen') === '1'; } catch { /* optional */ }
+    if (!seen) window.addEventListener('undercity:booted', () => {
+      try { sessionStorage.setItem('undercity.introSeen', '1'); } catch { /* optional */ }
+      den?.intro();
+    }, { once: true });
+  }
 }
 const callbacks = {
   state: (s: Parameters<typeof desktop.state>[0]) => { desktop.state(s); den?.state(s); },

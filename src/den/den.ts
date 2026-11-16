@@ -23,10 +23,12 @@ export interface DenHost {
 
 export interface Den {
   state(s: GameState): void;
+  /** New Game cold open: rain, the city, a drift into the room and onto the monitors, the first DM. Any key or click skips. */
+  intro(): void;
   destroy(): void;
 }
 
-type Mode = 'room' | 'zoom-in' | 'focus' | 'zoom-out' | 'desktop' | 'gym';
+type Mode = 'room' | 'zoom-in' | 'focus' | 'zoom-out' | 'desktop' | 'gym' | 'intro';
 
 const SEAT = new THREE.Vector3(0, 1.22, 0.86);
 const BASE_PITCH = -0.2;
@@ -44,13 +46,17 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     <div class="den-hint"><span><kbd>←</kbd><kbd>→</kbd> look  <kbd>enter</kbd> use  <kbd>←</kbd><kbd>→</kbd> switch screens (when the input is empty)</span><span><kbd>tab</kbd> desktop</span><span class="den-onsite" hidden><kbd>g</kbd> go on site</span></div>
     <div class="den-tip" hidden></div>
     <div class="den-fade"></div>
-    <div class="den-title" hidden></div>`;
+    <div class="den-title" hidden></div>
+    <div class="den-caption" hidden></div>
+    <div class="den-skip" hidden>any key or click to skip</div>`;
   layer.append(hud);
   root.append(layer);
   const tipEl = hud.querySelector<HTMLElement>('.den-tip')!;
   const onsiteEl = hud.querySelector<HTMLElement>('.den-onsite')!;
   const fadeEl = hud.querySelector<HTMLElement>('.den-fade')!;
   const titleEl = hud.querySelector<HTMLElement>('.den-title')!;
+  const captionEl = hud.querySelector<HTMLElement>('.den-caption')!;
+  const skipEl = hud.querySelector<HTMLElement>('.den-skip')!;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#06080c');
@@ -986,6 +992,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     if (mode === 'room' && hovered) zoomInto(hovered, windowFor[hovered]);
   };
   const onKey = (e: KeyboardEvent) => {
+    if (mode === 'intro') return endIntro(e);
     if (mode === 'gym' || mode === 'zoom-in' || mode === 'zoom-out') {
       if (e.key === 'Tab') e.preventDefault();
       return;
@@ -1136,6 +1143,85 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   resize();
   window.addEventListener('resize', resize);
 
+  // ---------------- intro (New Game cold open, ~15 s) ----------------
+  // at the window (rain, the city through the blinds) -> back across the room -> behind the chair
+  // -> close on the monitors -> settle in the seat. The phone buzzes with the first DM near the end.
+  const INTRO_T = 15;
+  const introPath = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.12, 1.52, 0.12), new THREE.Vector3(-0.75, 1.62, 0.95), new THREE.Vector3(0.35, 1.58, 1.6),
+    new THREE.Vector3(0.05, 1.32, 0.6), SEAT.clone(),
+  ]);
+  const introLook = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-3.6, 1.68, 0.05), new THREE.Vector3(-2.2, 1.45, -0.3), new THREE.Vector3(0, 1.0, -0.45),
+    new THREE.Vector3(0, 1.1, -0.42), lookTarget(new THREE.Vector3(), 0, BASE_PITCH),
+  ]);
+  let introT = -1;
+  let introDm = false;
+  let captionTimer: ReturnType<typeof setTimeout> | undefined;
+  const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+  function showDm() {
+    if (introDm) return;
+    introDm = true;
+    buzzT = 1.6; // the phone's own arrival buzz
+    const post = state?.forum.find((p) => p.status === 'open');
+    if (!post) return;
+    captionEl.textContent = '';
+    const who = document.createElement('b');
+    who.textContent = `1 new DM  ·  ${post.handle}`;
+    const what = document.createElement('span');
+    what.textContent = post.title;
+    captionEl.append(who, what);
+    captionEl.hidden = false;
+    clearTimeout(captionTimer);
+    captionTimer = setTimeout(() => (captionEl.hidden = true), 6000);
+  }
+  function startIntro() {
+    if (gym || state?.ending === 'dark') return;
+    zoom = null;
+    host.room();
+    setMode('intro');
+    introT = 0;
+    introDm = false;
+    document.body.classList.add('intro-playing');
+    skipEl.hidden = false;
+    titleEl.hidden = false;
+    titleEl.innerHTML = '<span>UNDERCITY</span>';
+    window.addEventListener('pointerdown', endIntro, true);
+  }
+  function endIntro(e?: Event) {
+    if (mode !== 'intro') return;
+    if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+    window.removeEventListener('pointerdown', endIntro, true);
+    introT = -1;
+    showDm();
+    clearTimeout(captionTimer);
+    captionTimer = setTimeout(() => (captionEl.hidden = true), 2500); // out of the tutorial's way
+    titleEl.hidden = true;
+    skipEl.hidden = true;
+    document.body.classList.remove('intro-playing');
+    yaw = targetYaw = 0;
+    pitch = targetPitch = BASE_PITCH;
+    camera.position.copy(SEAT);
+    setMode('room');
+  }
+  function updateIntro(dt: number) {
+    introT += dt;
+    const dur = reduced ? 4 : INTRO_T;
+    if (introT >= dur) return endIntro();
+    if (introT > 3.4) titleEl.hidden = true;
+    if (introT > dur - 3.5) showDm();
+    if (reduced) {
+      // no camera flight: just the seat view, the title, the DM
+      camera.position.copy(SEAT);
+      camera.lookAt(lookTarget(look, 0, BASE_PITCH));
+      return;
+    }
+    const u = ease(Math.min(1, introT / INTRO_T));
+    introPath.getPoint(u, camera.position);
+    introLook.getPoint(u, look);
+    camera.lookAt(look);
+  }
+
   // ---------------- loop ----------------
   let raf = 0;
   let last = performance.now();
@@ -1159,7 +1245,8 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     const inside = s?.jobPhase === 'inside';
 
     // camera
-    if (mode === 'room') {
+    if (mode === 'intro') updateIntro(dt);
+    else if (mode === 'room') {
       const k = Math.min(1, dt * 4);
       yaw += (targetYaw - yaw) * k;
       pitch += (targetPitch - pitch) * k;
@@ -1229,6 +1316,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   if (import.meta.env.DEV) (window as unknown as { __den: unknown }).__den = { camera, scene, get mode() { return mode; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get gym() { return gym; }, get laptopMap() { return laptopMap; }, renderer, get life() { return { dawn: dawnK, phone: phoneCount, buzzing: buzzT > 0, plant: leaves.scale.y }; }, lifeProps: [phone, dawn, plant], toggleLaptop: () => toggleLaptop() };
 
   return {
+    intro: () => startIntro(),
     state(s) {
       state = s;
       lifeState(s);
@@ -1264,6 +1352,9 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     },
     destroy() {
       cancelAnimationFrame(raf);
+      window.removeEventListener('pointerdown', endIntro, true);
+      clearTimeout(captionTimer);
+      document.body.classList.remove('intro-playing');
       offPrefs();
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keydown', onArrows, true);
