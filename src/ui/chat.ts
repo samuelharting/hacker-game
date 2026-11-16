@@ -1,5 +1,6 @@
 import type { Action, ChatMsg, GameState } from '../contract';
 import { button, el, icon, scrollBottom, type View } from './dom';
+import { trustLabel, trustScore } from '../engine/ghostMemory';
 
 export function createChat(dispatch: (action: Action) => void): View<GameState> {
   const element = el('div', 'chat-view');
@@ -16,6 +17,18 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
   const realBtn = button('real AI', 'mode-btn', () => dispatch({ type: 'setGhostMode', mode: 'real' }));
   modeBox.append(simBtn, realBtn);
   identity.append(avatar, info, modeBox, status);
+  // trust meter: share of ghost's slips you made it re-check (all time)
+  const trust = el('div', 'ghost-trust');
+  const trustBar = el('div', 'trust-bar');
+  const trustFill = el('div', 'trust-fill');
+  trustBar.append(trustFill);
+  trustBar.setAttribute('role', 'meter');
+  trustBar.setAttribute('aria-label', 'Slips you caught');
+  trustBar.setAttribute('aria-valuemin', '0');
+  trustBar.setAttribute('aria-valuemax', '100');
+  const trustText = el('span', 'trust-text', 'no slips yet');
+  trust.append(el('span', 'trust-label', 'trust check'), trustBar, trustText);
+  trust.title = 'how often you caught ghost using a wrong flag (ask "are you sure?" after a triage)';
   const messages = el('div', 'chat-messages');
   messages.setAttribute('role', 'log');
   messages.setAttribute('aria-label', 'Chat with ghost');
@@ -40,7 +53,7 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
   const modelTag = el('span', 'model-tag', 'SIMULATED MODEL / v0.1');
   const tokenTag = el('span', 'token-tag', 'verify everything.');
   footer.append(modelTag, tokenTag);
-  element.append(identity, messages, thinking, form, footer);
+  element.append(identity, trust, messages, thinking, form, footer);
 
   let seen: ChatMsg[] = [];
   let queue: ChatMsg[] = [];
@@ -117,6 +130,13 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
       input.disabled = offline;
       send.disabled = offline;
       input.placeholder = offline ? 'ghost is offline. You’re on your own.' : 'Tell ghost what you have in mind…';
+      const mem = state.ghost;
+      const score = mem ? trustScore(mem) : null;
+      trustFill.style.width = `${score ?? 0}%`;
+      trustBar.setAttribute('aria-valuenow', String(score ?? 0));
+      trust.classList.toggle('low', score !== null && score < 40);
+      trust.classList.toggle('mid', score !== null && score >= 40 && score < 75);
+      trustText.textContent = mem && score !== null ? `caught ${mem.caught}/${mem.slips} · ${trustLabel(mem)}` : 'no slips yet';
       const ai = state.ai;
       simBtn.classList.toggle('active', ai.mode === 'sim');
       realBtn.classList.toggle('active', ai.mode === 'real');

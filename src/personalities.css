@@ -204,3 +204,12 @@
 .pcap-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; background: #0d0b10; color: #a79fae; }
 .pcap-empty-fin { font-size: 64px; color: #f08aa8; text-shadow: 0 0 24px rgba(240, 138, 168, 0.45); }
 .pcap-view.is-empty > :not(.pcap-empty) { visibility: hidden; }
+/* ghost trust meter: how often you caught its slips (all time) */
+.ghost-trust { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: #0f1622; border-bottom: 1px solid #1f2a3d; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: 12px; color: #8ea7cf; }
+.ghost-trust .trust-label { letter-spacing: 0.6px; text-transform: uppercase; font-size: 11px; color: #6f86ab; white-space: nowrap; }
+.ghost-trust .trust-bar { flex: 1; min-width: 60px; height: 6px; border-radius: 999px; background: #1c2638; overflow: hidden; }
+.ghost-trust .trust-fill { height: 100%; width: 0; background: #7fa36b; transition: width 0.4s ease; }
+.ghost-trust.low .trust-fill { background: #b8483a; }
+.ghost-trust.mid .trust-fill { background: #c9a227; }
+.ghost-trust .trust-text { white-space: nowrap; color: #b6c4dc; }
+@media (prefers-reduced-motion: reduce) { .ghost-trust .trust-fill { transition: none; } }

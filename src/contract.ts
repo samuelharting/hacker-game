@@ -72,6 +72,14 @@ export interface GameState {
   ai: AiInfo; // simulated vs real-model ghost + usage counter
   ending: 'expose' | 'dark' | 'flip' | null; // finale choice (room + ending screen react to it)
   pcap: PcapView | null; // packet viewer ("sharkfin") state, synced to pop-outs and the den CRT
+  ghost: GhostMemory; // ghost's long-term memory (past cases + how often you caught its slips)
+}
+
+/** What ghost remembers across contracts. Plain JSON, saved with the campaign. */
+export interface GhostMemory {
+  slips: number; // ghost's wrong-flag answers, all time
+  caught: number; // ...that you made it re-check
+  cases: { id: string; win: boolean; slips: number; caught: number }[];
 }
 
 export interface PcapPacket { n: number; time: string; src: string; dst: string; proto: string; info: string; stream: number; payload?: string; sport?: number; dport?: number; transport?: 'TCP' | 'UDP' }
@@ -164,6 +172,7 @@ export interface SaveData {
   terminal: TermLine[];
   chat: ChatMsg[];
   job?: JobSave | null; // the contract in progress (absent in older saves)
+  ghost?: GhostMemory; // absent in older saves
 }
 
 /** Mid-contract snapshot, plain JSON only. Hosts, case files and captures are rebuilt from the mission definitions. */

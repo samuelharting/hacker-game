@@ -1,6 +1,6 @@
 // Save / load of campaign progress. Pure functions; the storage itself is injected
 // (localStorage in the browser, a Map in tests). Fictional game data only.
-import type { GameState, JobSave, SaveData } from '../contract';
+import type { GameState, GhostMemory, JobSave, SaveData } from '../contract';
 
 export const SAVE_KEY = 'undercity.save';
 export const SAVE_VERSION = 1;
@@ -30,6 +30,7 @@ export function toSave(s: GameState, now = Date.now(), job: JobSave | null = nul
     terminal: s.terminal.slice(-30),
     chat: s.chat.slice(-20),
     job,
+    ghost: { slips: s.ghost.slips, caught: s.ghost.caught, cases: s.ghost.cases.slice(-20).map((c) => ({ ...c })) },
   };
 }
 
@@ -68,6 +69,18 @@ export function parseJob(x: unknown): JobSave | null {
   };
 }
 
+export function parseGhost(x: unknown): GhostMemory {
+  const g = (x && typeof x === 'object' ? x : {}) as Partial<GhostMemory>;
+  const slips = isNum(g.slips) ? Math.max(0, g.slips) : 0;
+  return {
+    slips,
+    caught: isNum(g.caught) ? Math.max(0, Math.min(slips, g.caught)) : 0,
+    cases: Array.isArray(g.cases)
+      ? g.cases.filter((c) => c && typeof c.id === 'string').slice(-20).map((c) => ({ id: c.id, win: !!c.win, slips: isNum(c.slips) ? c.slips : 0, caught: isNum(c.caught) ? c.caught : 0 }))
+      : [],
+  };
+}
+
 /** Parse + validate. Corrupt JSON or another version -> null (the game starts fresh). */
 export function parseSave(raw: string | null): SaveData | null {
   if (!raw) return null;
@@ -89,6 +102,7 @@ export function parseSave(raw: string | null): SaveData | null {
       terminal: Array.isArray(d.terminal) ? d.terminal.filter((l) => l && typeof l.text === 'string').slice(-30) : [],
       chat: Array.isArray(d.chat) ? d.chat.filter((m) => m && typeof m.text === 'string').slice(-20) : [],
       job: parseJob(d.job),
+      ghost: parseGhost(d.ghost),
     };
   } catch {
     return null;
@@ -108,6 +122,7 @@ export function applySave(fresh: GameState, d: SaveData): GameState {
     achievements: d.achievements,
     gigsSolved: d.gigsSolved,
     ending: d.ending,
+    ghost: d.ghost ? parseGhost(d.ghost) : fresh.ghost,
     flags,
     forum: fresh.forum.map((p) => {
       const st = d.forum[p.id];

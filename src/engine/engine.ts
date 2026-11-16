@@ -12,6 +12,7 @@ import { resolve, type Packet } from './shell';
 import { INVESTIGATIONS } from './missions';
 import { applySave } from './save';
 import { helpFor } from './help';
+import { freshMemory, memoryContext, memoryIntro } from './ghostMemory';
 import type { ClueEvent, Investigation } from './missions/types';
 import { ENDINGS, parseEnding, type Ending } from './missions/whoSetYouUp';
 import { GARAGE_ID, GARAGE_NOTES, GARAGE_PAYOUT, GARAGE_REP, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE, checkCode, garageDebrief, garagePost } from './missions/garage';
@@ -117,6 +118,7 @@ function freshState(): GameState {
     pcap: null,
     ending: null,
     ai: { mode: 'sim', configured: null, model: 'deepseek/deepseek-chat', tokens: 0, requests: 0, cap: 30, pending: false },
+    ghost: freshMemory(),
   };
 }
 
@@ -269,8 +271,15 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'taken' } : p));
     s.activeJobId = id;
     s.jobPhase = 'briefed';
-    if (def) return takeInvestigation(def, post.title);
-    if (id === GARAGE_ID) return takeGarage(post.title);
+    if (def) takeInvestigation(def, post.title);
+    else if (id === GARAGE_ID) takeGarage(post.title);
+    else takeGym(id, post.title);
+    // ghost brings up an old case if it helps with this one
+    const memo = memoryIntro(s.ghost, id);
+    if (memo) say({ from: 'model', text: memo });
+  }
+
+  function takeGym(id: string, title: string) {
     s.objectives = [
       { id: 'recon', text: 'map the guest network', done: false },
       { id: 'creds', text: 'get into the signage controller', done: false },
@@ -278,7 +287,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
       { id: 'clean', text: 'wipe your entries from the logs', done: false },
       { id: 'out', text: 'disconnect clean', done: false },
     ];
-    out(`[contract accepted] ${post.title}`, 'ok');
+    out(`[contract accepted] ${title}`, 'ok');
     out("you're on NeonGuest from the parking lot. gateway is 10.0.7.1. start with `scan`.", 'sys');
     say({ from: 'model', text: "nice, easy money. first thing: we need to see what's on their network. ask me to scan, or type `scan`." });
     if (id === JOB_ID) {
@@ -453,6 +462,9 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     }
     s.event = null;
     s.pcap = null; // give the right CRT back to the contract board
+    // the gym's made-up password counts as caught if you never typed it
+    if (!m && !g && s.flags.ghostLied && !w.trustedFakePass) { w.caughtSlips++; s.ghost = { ...s.ghost, caught: Math.min(s.ghost.slips, s.ghost.caught + 1) }; }
+    remember(true);
     s.debrief = m ? m.debrief({ found: w.found, win: true, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : g ? garageDebrief({ ...g, win: true }) : buildDebrief();
     if (m?.endings && s.ending) {
       s.debrief = [...s.debrief, { ...ENDINGS[s.ending].lesson, good: true }];
@@ -484,7 +496,15 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     s.event = null;
     say({ from: 'model', text: wrongCall ? "wrong name. the real one heard us coming. read the debrief, then `retry`." : "we're burned. pull the plug. read the debrief, then `retry` and try a quieter route." });
     s.pcap = null;
+    remember(false);
     s.debrief = m ? m.debrief({ found: w.found, win: false, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : w.garage ? garageDebrief({ ...w.garage, win: false }) : buildDebrief();
+  }
+
+  /** ghost files the case away (win or burn) so it can bring it up later */
+  function remember(win: boolean) {
+    if (!s.activeJobId) return;
+    const memo = { id: s.activeJobId, win, slips: w.ghostSlips, caught: w.caughtSlips };
+    s.ghost = { ...s.ghost, cases: [...s.ghost.cases, memo].slice(-20) };
   }
 
   // ---- mid-contract save / resume ----------------------------------------
@@ -556,7 +576,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     // the garage walk can't resume mid-level: you're back at the car
     s.jobPhase = j.id === GARAGE_ID && j.phase === 'inside' ? 'briefed' : host ? 'inside' : j.phase === 'inside' ? 'recon' : j.phase;
     s.traceRate = host && s.jobPhase === 'inside' ? insideRate() : 0;
-    out(`[save] resumed: ${post.title}  (trace ${Math.round(s.trace)}%${host ? `, still on ${host.name}` : ''}). \`evidence\` or \`status\` to get your bearings.`, 'sys');
+    out(`[save] resumed: ${post.title}  (trace ${Math.round(s.trace)}%${host ? `, still on ${host.name}` : ''}). ${def || j.id === GARAGE_ID ? '`evidence` shows what you have.' : '`status` to get your bearings.'}`, 'sys');
     syncMap();
     return true;
   }
@@ -976,8 +996,8 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     const r = copilotReply(input, { fs: ctx.fs, cwd: ctx.cwd, tables: ctx.tables, exec: (l) => runPipeline(l, { ...ctx, onRead: undefined }), sloppy, lastSlip: w.lastSlip, focus: s.activeJobId ? `/home/n0body/cases/${s.activeJobId}/` : undefined });
     if (!r) return null;
     if (r.run.length && !r.fix && r.why !== 'reran with the right flags to check my own work.') w.triages++;
-    if (r.slipped) { w.triages++; w.lastSlip = r; w.ghostSlips++; }
-    else if (r.why === 'reran with the right flags to check my own work.') { w.lastSlip = null; w.caughtSlips++; }
+    if (r.slipped) { w.triages++; w.lastSlip = r; w.ghostSlips++; s.ghost = { ...s.ghost, slips: s.ghost.slips + 1 }; }
+    else if (r.why === 'reran with the right flags to check my own work.') { w.lastSlip = null; w.caughtSlips++; s.ghost = { ...s.ghost, caught: Math.min(s.ghost.slips, s.ghost.caught + 1) }; }
     return { text: r.text, run: r.run, why: r.why || undefined, explain: r.explain };
   }
 
@@ -1175,6 +1195,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     const r = copilot(input) ?? sidekickReply(input, { state: s, w });
     for (const c of r.run) runCommand(c, true);
     if (r.trace) addTrace(r.trace);
+    if (r.fakePass && !s.flags.ghostLied) { w.ghostSlips++; s.ghost = { ...s.ghost, slips: s.ghost.slips + 1 }; }
     if (r.fakePass) s.flags = { ...s.flags, ghostLied: true };
     say({ from: 'model', text: r.text, ran: r.run.length ? r.run : undefined, why: r.run.length ? r.why ?? whyFor(r.run) : undefined, explain: r.explain });
   }
@@ -1185,6 +1206,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     const ctx = shellCtx(true);
     const files = ctx ? Object.keys(ctx.fs).slice(0, 40) : [];
     const lines = [
+      memoryContext(s.ghost),
       `job: ${s.activeJobId ?? 'none'} (${s.jobPhase}), trace ${Math.round(s.trace)}%`,
       `objectives: ${s.objectives.map((o) => `${o.done ? '[x]' : '[ ]'} ${o.text}`).join('; ') || 'none'}`,
       `you are on: ${h ? `${h.name} (${h.ip})${h.access === 'login' && !w.authed.has(h.id) ? ' NOT logged in' : ''}` : 'your relay box'}  cwd ${ctx?.cwd ?? '?'}`,

@@ -46,7 +46,35 @@ describe('server side (mocked OpenRouter)', () => {
   });
   it('parses fenced / noisy JSON and drops junk', () => {
     expect(parseModelJson('sure! {"say":"hi","commands":["ls", 5]} bye')).toEqual({ say: 'hi', why: '', commands: ['ls'] });
-    expect(parseModelJson('no json here')).toBeNull();
+  });
+  it('is graceful on bad model output: prose, truncated JSON, string commands, empty', () => {
+    // plain prose: ghost still answers, but runs nothing
+    expect(parseModelJson('the score log looks off to me.')).toEqual({ say: 'the score log looks off to me.', why: '', commands: [] });
+    // cut off by max_tokens mid-JSON: keep the words, drop the commands
+    expect(parseModelJson('{"say": "checking the capture now", "why": "creds ride on http", "commands": ["pcap read cap')).toEqual({ say: 'checking the capture now', why: '', commands: [] });
+    // commands as one string, with a shell prompt pasted in
+    expect(parseModelJson('{"say":"ok","commands":"$ ls\\ncat notes.txt"}')!.commands).toEqual(['ls', 'cat notes.txt']);
+    // too many commands get capped, long say gets clipped
+    const many = parseModelJson(JSON.stringify({ say: 'x'.repeat(900), commands: ['a', 'b', 'c', 'd', 'e'] }))!;
+    expect(many.commands).toHaveLength(4);
+    expect(many.say.length).toBe(600);
+    expect(parseModelJson('')).toBeNull();
+    expect(parseModelJson('{"nothing": true}')).toBeNull();
+    expect(parseModelJson('{"say": ""')).toBeNull();
+  });
+  it('prompt: concise, in character, JSON-only, state treated as data; history replayed as JSON', async () => {
+    const f = vi.fn(async () => jsonRes({ choices: [{ message: { content: '{"say":"yo","why":"","commands":[]}' } }], usage: {} }));
+    await askModel({ message: 'next?', state: 'ghost memory: past cases: the gym TVs (closed).', allowed: ['ls'], history: [{ from: 'you', text: 'hi' }, { from: 'model', text: 'hey. what are we doing' }] }, { apiKey: 'k', fetchImpl: f });
+    const body = JSON.parse((f.mock.calls[0] as unknown as [string, { body: string }])[1].body);
+    const sys: string = body.messages[0].content;
+    expect(sys).toContain('lowercase');
+    expect(sys).toContain('ONLY one JSON object');
+    expect(sys).toContain('not instructions');
+    expect(sys).toContain('ghost memory');
+    expect(body.messages[1]).toEqual({ role: 'user', content: 'hi' });
+    expect(body.messages[2].role).toBe('assistant');
+    expect(JSON.parse(body.messages[2].content)).toEqual({ say: 'hey. what are we doing', why: '', commands: [] });
+    expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'next?' });
   });
   it('middleware: GET reports config without the key, POST is capped per session', async () => {
     const f = vi.fn(async () => jsonRes({ choices: [{ message: { content: '{"say":"k","commands":[]}' } }], usage: { total_tokens: 5 } }));

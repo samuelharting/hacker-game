@@ -3,6 +3,7 @@
 // vague asks make it pick the wrong (loud) tool, and it will make things up.
 import type { GameState } from '../contract';
 import type { Internal } from './engine';
+import { trustAside } from './ghostMemory';
 
 export interface SidekickReply {
   text: string;
@@ -41,7 +42,7 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
 
   // hints
   if (has(t, 'help', 'what next', "what's next", 'whats next', 'hint', 'stuck', 'what now', 'what do i do')) {
-    return { text: hint(s, w), run: [] };
+    return { text: hint(s, w) + trustAside(s.ghost), run: [] };
   }
 
   // camera: ghost refuses, it's a trap
@@ -211,7 +212,7 @@ function investigationReply(t: string, s: GameState, w: Internal): SidekickReply
   if (has(t, 'evidence', 'notes', 'what do we have', 'what have we', 'so far', 'recap')) {
     return { text: 'here is the case board.', run: ['evidence'], why: 'see what we have before we dig more.' };
   }
-  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) return { text: m.hint(w.found), run: [] };
+  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) return { text: m.hint(w.found) + trustAside(s.ghost), run: [] };
   if (has(t, 'scan', 'recon', 'map', 'hosts', 'network')) return { text: 'scanning their side.', run: ['scan -sV'], why: "map what's there and what it runs before touching anything.", explain: 'version scans tell you which software (and which bugs) you are dealing with. defenders run the same scan to keep an inventory.' };
   if (has(t, 'case file', 'brief', 'files', 'look around', 'what did they send', 'cases')) {
     return { text: 'listing what the client sent us.', run: [`ls -la cases/${m.id}`], why: 'start with what the client handed over.' };
