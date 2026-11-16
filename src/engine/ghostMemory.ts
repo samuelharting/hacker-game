@@ -72,3 +72,12 @@ export function memoryContext(m: GhostMemory): string {
   const t = trustScore(m);
   return `ghost memory: past cases: ${cases || 'none yet'}. player caught ${m.caught}/${m.slips} of your slips${t === null ? '' : ` (${t}%)`}.`;
 }
+
+/** When there's no trust remark to make, a hint can still lean on a past case (once per job). */
+export function caseAside(m: GhostMemory, jobId: string): string {
+  const done = m.cases.filter((c) => c.win && c.id !== jobId);
+  const link = (LINKS[jobId] ?? []).find((l) => done.some((c) => c.id === l.from));
+  if (link) return ` (${nick(link.from)} taught us this one.)`;
+  const last = done.at(-1);
+  return last ? ` same as ${nick(last.id)}: check each step before the next.` : '';
+}

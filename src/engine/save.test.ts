@@ -179,3 +179,53 @@ describe('save / load', () => {
     expect(store.map.has(SAVE_KEY)).toBe(false);
   });
 });
+
+describe('resume: finale + new game+', () => {
+  it('a save at the finale ending choice resumes there, and expose pays', async () => {
+    const { FRAME_HASH } = await import('./missions/whoSetYouUp');
+    const e = createEngine();
+    const st = e.getState();
+    st.rep = 30;
+    st.forum.forEach((p) => { if (p.id !== 'who-set-you-up') p.status = 'done'; });
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    e.dispatch({ type: 'takeJob', id: 'who-set-you-up' });
+    term(e, 'grep legday cases/who-set-you-up/relay-auth.log');
+    term(e, 'pcap read cases/who-set-you-up/busstop.pcap');
+    const up = e.getState().pcap!.packets.find((p) => /playlist/.test(p.info))!;
+    e.dispatch({ type: 'pcap', op: 'follow', value: up.stream });
+    for (const c of [`crack ${FRAME_HASH} wordlists/board-handles.txt`, 'connect board-db', 'login mod_ro readonly42', `sql "SELECT * FROM payments WHERE to_handle = 'task_force_tipline'"`, 'accuse leglday_larry']) term(e, c);
+    expect(e.getState().flags.chooseEnding).toBe(true);
+    const e2 = createEngine();
+    e2.dispatch({ type: 'load', save: parseSave(JSON.stringify(toSave(e.getState(), 0, e.jobSnapshot())))! });
+    expect(e2.getState().jobPhase).toBe('exfil');
+    expect(e2.getState().flags.chooseEnding).toBe(true);
+    const xmr = e2.getState().xmr;
+    term(e2, 'expose');
+    expect(e2.getState().ending).toBe('expose');
+    expect(e2.getState().jobPhase).toBe('paid');
+    expect(e2.getState().xmr).toBeGreaterThan(xmr);
+  });
+  it('a new game+ case resumes mid-contract after the Flip ending', async () => {
+    const { BLUE_ID } = await import('./missions/blueGym');
+    const e = createEngine();
+    const sv = toSave(e.getState());
+    sv.ending = 'flip';
+    sv.rep = 20;
+    sv.forum = Object.fromEntries(Object.keys(sv.forum).map((id) => [id, 'done' as const]));
+    e.dispatch({ type: 'load', save: sv });
+    e.dispatch({ type: 'takeJob', id: BLUE_ID });
+    for (const c of ['scan', 'connect neon-siem', 'login blueteam CoffeeFirst!', 'grep ALERT /var/log/ids/alerts.log']) term(e, c);
+    const found = e._internal().found.size;
+    expect(found).toBeGreaterThan(0);
+    const e2 = createEngine();
+    e2.dispatch({ type: 'load', save: parseSave(JSON.stringify(toSave(e.getState(), 0, e.jobSnapshot())))! });
+    expect(e2.getState().activeJobId).toBe(BLUE_ID);
+    expect(e2.getState().forum.find((p) => p.id === BLUE_ID)!.status).toBe('taken');
+    expect(e2._internal().found.size).toBe(found);
+    expect(e2.getState().jobPhase).toBe('inside'); // still on neon-siem
+    term(e2, 'disconnect');
+    term(e2, 'cat cases/blue-gym/brief.txt');
+    expect(e2.getState().terminal.at(-1)!.kind).not.toBe('err');
+  });
+});

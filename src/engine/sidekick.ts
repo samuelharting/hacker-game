@@ -3,7 +3,7 @@
 // vague asks make it pick the wrong (loud) tool, and it will make things up.
 import type { GameState } from '../contract';
 import type { Internal } from './engine';
-import { trustAside } from './ghostMemory';
+import { caseAside, trustAside } from './ghostMemory';
 
 export interface SidekickReply {
   text: string;
@@ -244,7 +244,7 @@ function garageReply(t: string, s: GameState, w: Internal): SidekickReply {
 /** the trust aside rides on the first hint of a job only, so it doesn't nag */
 function aside(s: GameState, w: Internal): string {
   if (w.asideSaid) return '';
-  const a = trustAside(s.ghost);
+  const a = trustAside(s.ghost) || (s.activeJobId ? caseAside(s.ghost, s.activeJobId) : '');
   if (a) w.asideSaid = true;
   return a;
 }

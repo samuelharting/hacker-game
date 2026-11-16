@@ -277,7 +277,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     s.log = [];
     s.event = null;
     s.pcap = null;
-    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, caseBlown: false, garageOpen: false, onsite: false, chooseEnding: false, note_pillar: false, note_windshield: false, note_booth: false };
+    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, caseBlown: false, garageOpen: false, onsite: false, chooseEnding: false, note_pillar: false, note_windshield: false, note_booth: false, ghostLied: false };
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'taken' } : p));
     s.activeJobId = id;
     s.jobPhase = 'briefed';
@@ -856,7 +856,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     s.objectives = [];
     s.log = [];
     s.event = null;
-    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, chooseEnding: false, garageOpen: false, onsite: false };
+    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, chooseEnding: false, garageOpen: false, onsite: false, ghostLied: false };
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'open' } : p));
     out('new relay, new route. the contract is back on the board.', 'sys');
     syncMap();

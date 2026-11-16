@@ -85,3 +85,33 @@ describe('ghost memory + trust meter', () => {
     expect(e2.aiContext!()).toContain('caught 1/4');
   });
 });
+
+describe('ghost memory in hints + per-job flags', () => {
+  it('a player with no slips yet still hears about a past case in the first hint, once', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    gym.forEach((c) => term(e, c));
+    e.dispatch({ type: 'takeJob', id: 'arcade-kingpin' });
+    expect(e.getState().ghost.slips).toBe(0);
+    chat(e, 'hint');
+    expect(ghost(e).text).toContain('the gym TVs');
+    chat(e, 'hint');
+    expect(ghost(e).text).not.toContain('the gym TVs');
+  });
+  it("trusting the made-up password, burning and retrying clean doesn't count as a catch", () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    term(e, 'scan');
+    chat(e, "what's the login password for that box?");
+    term(e, 'connect signage-ctl');
+    term(e, 'login admin admin123');
+    for (let i = 0; i < 8000 && e.getState().jobPhase !== 'burned'; i++) e.dispatch({ type: 'tick', dt: 0.1 });
+    expect(e.getState().jobPhase).toBe('burned');
+    term(e, 'retry');
+    expect(e.getState().flags.ghostLied).toBe(false);
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    gym.forEach((c) => term(e, c));
+    expect(e.getState().jobPhase).toBe('paid');
+    expect(e.getState().ghost).toMatchObject({ slips: 1, caught: 0 });
+  });
+});
