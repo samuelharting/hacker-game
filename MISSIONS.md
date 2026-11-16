@@ -8,9 +8,9 @@ After the gym job, missions are **investigations**. The client is the owner or t
 | # | Contract | Client | Investigation | Lesson |
 |---|----------|--------|---------------|--------|
 | 1 | Neon Gym TVs (done) | leglday_larry | (original job, unchanged) | default passwords, guest isolation, logging |
-| 2 | Arcade Kingpin: someone is posting fake high scores at Pixel Palace | coin_op_carla (owner) | grep/sort/uniq on score logs, `sql` on the scores table to find impossible rows, then name the culprit | audit logs, data integrity |
-| 3 | MoonDaddy: a fake giveaway account is scamming forum users | the_undercity_mods | OSINT across fake profiles, base64 in a bio, `hashid` on a leaked hash to link the accounts, then write up the evidence | phishing red flags, verification |
-| 4 | Dead Air: someone keeps hijacking KZAP 99.1's midnight slot | dj_static (station) | `pcap read`/`follow` to find the rogue stream source, then trace it to a config with a decoded key | secrets in configs, change control |
+| 2 | Arcade Kingpin (built) | coin_op_carla (owner) | grep/sort/uniq on score logs, `sql` on the scores table to find impossible rows, then name the culprit | audit logs, data integrity |
+| 3 | MoonDaddy (built) | the_undercity_mods | OSINT across fake profiles, base64 in a bio, `hashid` on a leaked hash to link the accounts, then write up the evidence | phishing red flags, verification |
+| 4 | Dead Air (built) | dj_static (station) | `pcap read`/`follow` to find the rogue stream source, then trace it to a config with a decoded key | secrets in configs, change control |
 | 5 | Festival Glitch: the light rig glitches before the drop | glowstick_gang (crew) | `find`/`strings` across controller files to spot the misconfigured unit and the default creds left on it, before showtime | default creds on stage/OT gear |
 | 6 | Parking Garage (on-site 3D) | late_night_lena | deduce the keypad code from clues and avoid the guard's flashlight | physical security |
 | 7 | Who Set You Up (finale) | you | investigate your own case: logs, captures, hashes and DB records across every earlier job, leading to the client who framed you. Endings: Expose / Go dark / Flip | incident response |
