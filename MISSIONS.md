@@ -50,6 +50,6 @@ Jobs and tools should reflect how cyber works today, with AI on both sides:
 - **AI-assisted triage**: ghost summarizes huge logs or captures, and the player must verify (ghost can hallucinate).
 
 ## Real AI ghost (optional)
-- Ghost can run on a real LLM: DeepSeek's OpenAI-compatible API (`deepseek-chat`), with the key in a local gitignored `.env` (`DEEPSEEK_API_KEY`) and called through the Vite dev server proxy so the key never reaches the browser.
+- Ghost can run on a real LLM through OpenRouter (`OPENROUTER_MODEL`, default `deepseek/deepseek-chat`), with the key in a local gitignored `.env` (`OPENROUTER_API_KEY`, see `.env.example`) and called through the Vite dev server middleware `/api/ghost` so the key never reaches the browser. Caps: max_tokens 400, 30 requests per page session, no retries. Built (2026-11-15).
 - System prompt: ghost's persona plus the current game state (job, discovered hosts, files seen) plus the allowed toolkit commands. The model replies with an explanation plus a list of commands. The engine only executes commands from the in-game toolkit against in-memory data, and anything else is rejected.
 - If there's no key or an error, it falls back to the simulated ghost. A settings toggle switches between simulated and real AI. Add a token/cost counter so Sam sees usage.

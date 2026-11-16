@@ -68,6 +68,17 @@ export interface GameState {
   gig: { cipher: string; plain: string; shift: number; hint: string; reward: number } | null; // active side gig puzzle
   gigsSolved: number;
   event: string | null; // current random event banner text
+  ai: AiInfo; // simulated vs real-model ghost + usage counter
+}
+
+export interface AiInfo {
+  mode: 'sim' | 'real';
+  configured: boolean | null; // null = not checked yet (dev server answers GET /api/ghost)
+  model: string;
+  tokens: number; // total tokens used this page session
+  requests: number; // real-model requests this page session
+  cap: number; // max requests per page session
+  pending: boolean;
 }
 
 export interface ShopItem { id: string; name: string; price: number; blurb: string }
@@ -112,10 +123,17 @@ export type Action =
   | { type: 'tick'; dt: number }
   | { type: 'onsite'; event: 'start' | 'foundNote' | 'busted' | 'leave' }
   | { type: 'buy'; id: string }
+  | { type: 'setGhostMode'; mode: 'sim' | 'real' }
+  | { type: 'aiInfo'; configured: boolean; model?: string; cap?: number }
+  | { type: 'chatUser'; input: string } // real-AI path: log the player's message, answer arrives later
+  | { type: 'ghostAI'; say: string; why: string; commands: string[]; tokens: number; model?: string }
+  | { type: 'ghostFallback'; input: string; reason: string }
   | { type: 'reset' };
 
 export interface Engine {
   getState(): GameState;
+  /** short text summary of the game state for the real-AI ghost prompt */
+  aiContext?(): string;
   dispatch(a: Action): void;
   subscribe(fn: (s: GameState) => void): () => void;
 }

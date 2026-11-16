@@ -8,7 +8,14 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
   const info = el('div');
   info.append(el('strong', '', 'ghost'), el('div', 'dim', 'end-to-end encrypted · disappearing msgs on'));
   const status = el('span', 'status-tag', '● ONLINE');
-  identity.append(avatar, info, status);
+  // settings: simulated ghost (default) or the real model through the dev server
+  const modeBox = el('div', 'ghost-mode');
+  modeBox.setAttribute('role', 'group');
+  modeBox.setAttribute('aria-label', 'Ghost model');
+  const simBtn = button('simulated', 'mode-btn', () => dispatch({ type: 'setGhostMode', mode: 'sim' }));
+  const realBtn = button('real AI', 'mode-btn', () => dispatch({ type: 'setGhostMode', mode: 'real' }));
+  modeBox.append(simBtn, realBtn);
+  identity.append(avatar, info, modeBox, status);
   const messages = el('div', 'chat-messages');
   messages.setAttribute('role', 'log');
   messages.setAttribute('aria-label', 'Chat with ghost');
@@ -30,7 +37,9 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
   send.append(icon('arrow'));
   form.append(input, send);
   const footer = el('div', 'panel-footer');
-  footer.append(el('span', '', 'SIMULATED MODEL / v0.1'), el('span', '', 'verify everything.'));
+  const modelTag = el('span', 'model-tag', 'SIMULATED MODEL / v0.1');
+  const tokenTag = el('span', 'token-tag', 'verify everything.');
+  footer.append(modelTag, tokenTag);
   element.append(identity, messages, thinking, form, footer);
 
   let seen: ChatMsg[] = [];
@@ -108,6 +117,16 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
       input.disabled = offline;
       send.disabled = offline;
       input.placeholder = offline ? 'ghost is offline. You’re on your own.' : 'Tell ghost what you have in mind…';
+      const ai = state.ai;
+      simBtn.classList.toggle('active', ai.mode === 'sim');
+      realBtn.classList.toggle('active', ai.mode === 'real');
+      simBtn.setAttribute('aria-pressed', String(ai.mode === 'sim'));
+      realBtn.setAttribute('aria-pressed', String(ai.mode === 'real'));
+      realBtn.title = ai.configured === false ? 'no OPENROUTER_API_KEY on the dev server: real mode will fall back to simulated' : `real model via OpenRouter (${ai.model})`;
+      realBtn.classList.toggle('unavailable', ai.configured === false);
+      modelTag.textContent = ai.mode === 'real' ? `REAL / ${ai.model.split('/').pop()}${ai.configured === false ? ' (no key)' : ''}` : 'SIMULATED MODEL / v0.1';
+      tokenTag.textContent = ai.mode === 'real' || ai.tokens ? `${ai.tokens.toLocaleString()} tok · ${ai.requests}/${ai.cap} req` : 'verify everything.';
+      if (ai.pending) { awaiting = true; thinking.hidden = false; }
       const samePrefix = seen.length <= state.chat.length && seen.every((msg, index) => JSON.stringify(msg) === JSON.stringify(state.chat[index]));
       if (!samePrefix) {
         clearTimeout(timer);

@@ -6,6 +6,17 @@ import { newGig, caesar } from './gigs';
 import { neonGymHosts, relayFs, type Host } from './world';
 import { runPipeline, tokenize, SHELL_COMMANDS, type ShellCtx, type VFS } from './shell';
 import { parseScanArgs, scanReport } from './scanner';
+
+/** Verbs the real-model ghost may run. Every pipe stage is checked. No reset/buy/tv/cleanup/accuse. */
+export const AI_VERBS = [...SHELL_COMMANDS, 'scan', 'nmap', 'connect', 'login', 'disconnect', 'logs', 'status'];
+export function aiAllowed(line: string): boolean {
+  const stages = tokenize(line);
+  if (!stages.length || stages.length > 6) return false;
+  if (stages.some((st) => !AI_VERBS.includes(st[0]))) return false;
+  if (stages.length > 1 && stages.some((st) => !SHELL_COMMANDS.has(st[0]))) return false;
+  if (stages[0][0] === 'crack' && stages[0].length < 3) return false; // hash cracker only, never the loud host brute force
+  return true;
+}
 import { sidekickReply, whyFor, type SidekickReply } from './sidekick';
 import { copilotReply, type CopilotReply } from './copilot';
 
@@ -103,6 +114,7 @@ function freshState(): GameState {
     gig: null,
     gigsSolved: 0,
     event: null,
+    ai: { mode: 'sim', configured: null, model: 'deepseek/deepseek-chat', tokens: 0, requests: 0, cap: 30, pending: false },
   };
 }
 
@@ -390,7 +402,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
         s.terminal = [];
         return;
       case 'reset':
-        s = freshState();
+        s = { ...freshState(), ai: s.ai };
         w = freshInternal();
         out('new identity loaded.', 'sys');
         return;
@@ -767,6 +779,32 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     }
   }
 
+  function simGhost(input: string) {
+    const r = copilot(input) ?? sidekickReply(input, { state: s, w });
+    for (const c of r.run) runCommand(c, true);
+    if (r.trace) addTrace(r.trace);
+    if (r.fakePass) s.flags = { ...s.flags, ghostLied: true };
+    say({ from: 'model', text: r.text, ran: r.run.length ? r.run : undefined, why: r.run.length ? r.why ?? whyFor(r.run) : undefined, explain: r.explain });
+  }
+
+  /** Short game-state summary for the real-model prompt. */
+  function aiContext(): string {
+    const h = w.connected;
+    const ctx = shellCtx(true);
+    const files = ctx ? Object.keys(ctx.fs).slice(0, 40) : [];
+    const lines = [
+      `job: ${s.activeJobId ?? 'none'} (${s.jobPhase}), trace ${Math.round(s.trace)}%`,
+      `objectives: ${s.objectives.map((o) => `${o.done ? '[x]' : '[ ]'} ${o.text}`).join('; ') || 'none'}`,
+      `you are on: ${h ? `${h.name} (${h.ip})${h.access === 'login' && !w.authed.has(h.id) ? ' NOT logged in' : ''}` : 'your relay box'}  cwd ${ctx?.cwd ?? '?'}`,
+      `known hosts: ${!s.activeJobId ? 'none (no contract)' : w.hosts.filter((x) => x.id === 'gw' || visible(x)).map((x) => `${x.name} ${x.ip}`).join(', ') || 'none'}`,
+      `files here: ${files.join(' ') || '(none or locked)'}`,
+      ctx?.tables ? `sql tables here: ${Object.entries(ctx.tables).map(([k, v]) => `${k}(${Object.keys(v[0] ?? {}).join(',')})`).join(' ')}` : '',
+      'last terminal lines:',
+      ...s.terminal.slice(-12).map((l) => `  ${l.text}`),
+    ];
+    return lines.filter(Boolean).join('\n');
+  }
+
   // ---- dispatch ------------------------------------------------------
   function dispatch(a: Action) {
     switch (a.type) {
@@ -776,13 +814,37 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
       case 'chat': {
         say({ from: 'you', text: a.input });
         if (s.activeJobId) w.askedGhost = true;
-        const r = copilot(a.input) ?? sidekickReply(a.input, { state: s, w });
-        for (const c of r.run) runCommand(c, true);
-        if (r.trace) addTrace(r.trace);
-        if (r.fakePass) s.flags = { ...s.flags, ghostLied: true };
-        say({ from: 'model', text: r.text, ran: r.run.length ? r.run : undefined, why: r.run.length ? r.why ?? whyFor(r.run) : undefined, explain: r.explain });
+        simGhost(a.input);
         break;
       }
+      case 'chatUser':
+        say({ from: 'you', text: a.input });
+        if (s.activeJobId) w.askedGhost = true;
+        s.ai = { ...s.ai, requests: s.ai.requests + 1, pending: true };
+        break;
+      case 'ghostAI': {
+        s.ai = { ...s.ai, pending: false, tokens: s.ai.tokens + Math.max(0, a.tokens | 0), model: a.model ?? s.ai.model };
+        const ran: string[] = [];
+        const rejected: string[] = [];
+        for (const c of a.commands.slice(0, 4)) {
+          if (aiAllowed(c)) { runCommand(c, true); ran.push(c); } else rejected.push(c);
+        }
+        say({ from: 'model', text: a.say || '(no words, just commands)', ran: ran.length ? ran : undefined, why: ran.length ? a.why || whyFor(ran) : undefined });
+        if (rejected.length) say({ from: 'sys', text: `relay filter: blocked ${rejected.length} command${rejected.length > 1 ? 's that aren' : ' that isn'}'t in the toolkit: ${rejected.join(' ; ').slice(0, 160)}` });
+        break;
+      }
+      case 'ghostFallback':
+        s.ai = { ...s.ai, pending: false };
+        if (s.chat.at(-1)?.from !== 'you' || s.chat.at(-1)?.text !== a.input) say({ from: 'you', text: a.input });
+        say({ from: 'sys', text: `real model unavailable (${a.reason}). simulated ghost is answering.` });
+        simGhost(a.input);
+        break;
+      case 'setGhostMode':
+        s.ai = { ...s.ai, mode: a.mode };
+        break;
+      case 'aiInfo':
+        s.ai = { ...s.ai, configured: a.configured, model: a.model ?? s.ai.model, cap: a.cap ?? s.ai.cap };
+        break;
       case 'takeJob':
         takeJob(a.id);
         break;
@@ -811,7 +873,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         break;
       }
       case 'reset':
-        s = freshState();
+        s = { ...freshState(), ai: s.ai };
         w = freshInternal();
         webcamTimer = 0;
         break;
@@ -828,5 +890,6 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
       return () => subs.delete(fn);
     },
     _internal: () => w,
+    aiContext,
   };
 }

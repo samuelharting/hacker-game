@@ -111,7 +111,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   const keys = new Map<WindowId, string>();
   const selectors: Record<WindowId, (s: GameState) => unknown> = {
     terminal: s => s.terminal,
-    ai: s => [s.chat, s.flags.aiOffline, s.flags.ghostOffline],
+    ai: s => [s.chat, s.flags.aiOffline, s.flags.ghostOffline, s.ai],
     forum: s => [s.forum, s.xmr, s.upgrades, s.rep, s.achievements, s.gigsSolved, s.gig],
     trace: s => [Math.floor(s.trace * 10), s.traceRate, s.jobPhase, s.objectives],
     map: s => [s.map, s.terminal.length],

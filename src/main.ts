@@ -4,6 +4,7 @@ import { createDesktop } from './ui/desktop';
 import { createBridge, type Bridge } from './ui/sync';
 import { windowIds } from './ui/windows';
 import { createDen, type Den } from './den/den';
+import { withAiGhost } from './engine/aiGhost';
 import './styles.css';
 import './personalities.css';
 
@@ -38,8 +39,10 @@ const callbacks = {
 };
 // Detached views never create an engine or advance the simulation.
 const engine = popoutId ? null : createEngine();
-bridge = createBridge(engine, popoutId, callbacks);
-if (import.meta.env.DEV && engine) (window as unknown as { __game: unknown }).__game = engine;
+// optional real-model ghost (dev server /api/ghost); starts in simulated mode every page load
+const game = engine ? withAiGhost(engine, { fetch: (u, i) => window.fetch(u, i), sessionId: crypto.randomUUID() }) : null;
+bridge = createBridge(game, popoutId, callbacks);
+if (import.meta.env.DEV && engine) Object.assign(window as unknown as Record<string, unknown>, { __game: engine, __ghost: game });
 
 if (import.meta.hot) import.meta.hot.dispose(() => {
   bridge.destroy();
