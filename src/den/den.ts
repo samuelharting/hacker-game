@@ -8,6 +8,7 @@ import { Screen, setScreenLook, type ScreenId } from './screens';
 import { CANVAS_TEXT, appSettings } from '../ui/settings';
 import { createGym, type Gym } from './gym';
 import { createGarage } from './garage';
+import { hintClearance } from './hintClear';
 
 export interface DenHost {
   /** Show one real window full-size over the room. Returns false if it's popped out. */
@@ -57,6 +58,23 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   const titleEl = hud.querySelector<HTMLElement>('.den-title')!;
   const captionEl = hud.querySelector<HTMLElement>('.den-caption')!;
   const skipEl = hud.querySelector<HTMLElement>('.den-skip')!;
+  // The hint bar wraps (text size, narrow windows), so its height varies. Publish how much of the
+  // bottom edge it covers (0 when hidden) as --den-hint-clear; the tutorial banner sits above it.
+  const hintEl = hud.querySelector<HTMLElement>('.den-hint')!;
+  let hintClear = -1;
+  function publishHintClear() {
+    const r = hintEl.getBoundingClientRect();
+    const clear = hintClearance(r, window.innerHeight);
+    if (clear === hintClear) return;
+    hintClear = clear;
+    document.body.style.setProperty('--den-hint-clear', `${clear}px`);
+  }
+  const hintSize = typeof ResizeObserver === 'function' ? new ResizeObserver(publishHintClear) : null;
+  hintSize?.observe(hintEl);
+  // the text-size setting changes --ui-zoom on <html>, which rescales the bar without always resizing its box
+  const zoomWatch = typeof MutationObserver === 'function' ? new MutationObserver(publishHintClear) : null;
+  zoomWatch?.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+  window.addEventListener('resize', publishHintClear);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#06080c');
@@ -874,6 +892,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     renderer!.domElement.style.cursor = '';
     tipEl.hidden = true;
     syncNavFn();
+    publishHintClear();
   }
 
   function zoomInto(id: ScreenId | 'center', win: WindowId) {
@@ -1367,6 +1386,10 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       window.removeEventListener('undercity:onsite', onOnsite);
       window.removeEventListener('undercity:room', onRoom);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', publishHintClear);
+      hintSize?.disconnect();
+      zoomWatch?.disconnect();
+      document.body.style.removeProperty('--den-hint-clear');
       gym?.dispose();
       renderer!.dispose();
       layer.remove();

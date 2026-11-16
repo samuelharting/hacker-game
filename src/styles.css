@@ -504,6 +504,8 @@ h1, h2, h3, p { margin: 0; }
 /* first-run tutorial: ghost's prompt, bottom-left, out of the way of the CRT glass */
 .tutorial-banner { position: fixed; left: 16px; bottom: 64px; z-index: 9500; width: min(360px, calc(100vw - 32px)); padding: 10px 14px 12px; background: rgba(9, 12, 18, 0.94); border: 1px solid #7fa3dc; border-left: 6px solid #7fa3dc; color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 13px; line-height: 1.45; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
 .tutorial-banner[hidden] { display: none; }
+/* never under the den's hint bar: den.ts publishes the height it covers (it wraps at large text / narrow windows). bottom is scaled by zoom, so divide it back out */
+.tutorial-banner { bottom: max(64px, calc(var(--den-hint-clear, 0px) / var(--ui-zoom, 1))); }
 .tutorial-banner.is-new { animation: tutorial-in 0.35s ease both; }
 .tutorial-head { display: flex; justify-content: space-between; font-family: var(--pixel); font-size: 18px; letter-spacing: 1px; text-transform: uppercase; }
 .tutorial-who { color: #7fa3dc; }
