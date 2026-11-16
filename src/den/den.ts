@@ -565,15 +565,31 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   scene.add(phone, dawn, plant);
   let dawnK = 0;
   let buzzT = 0;
-  let lastDmKey = '';
+  let lastDmKey: string | null = null;
+  let lifeDone = 0;
+  let lifeTotal = 1;
+  let lifeOpen = 0;
+  /** progress numbers for the den props, computed once per state change (not per frame) */
+  function lifeState(s: GameState) {
+    lifeTotal = s.forum.length || 1;
+    lifeDone = 0;
+    lifeOpen = 0;
+    let key = '';
+    for (const p of s.forum) {
+      if (p.status === 'done') lifeDone++;
+      else if (p.status === 'open') { lifeOpen++; key += p.id + ','; }
+    }
+    const idle = !s.activeJobId || s.jobPhase === 'paid';
+    if (lastDmKey !== null && key !== lastDmKey && idle && lifeOpen && key.length > lastDmKey.length) buzzT = 1.6;
+    lastDmKey = key;
+  }
   function updateLife(s: GameState | null, dt: number) {
     if (!s) return;
     const dark = s.ending === 'dark';
     phone.visible = plant.visible = !dark;
     // progress: share of the board you have finished
-    const total = s.forum.length || 1;
-    const done = s.forum.filter((p) => p.status === 'done').length;
-    const target = Math.min(1, done / Math.max(1, total - 1));
+    const done = lifeDone;
+    const target = Math.min(1, done / Math.max(1, lifeTotal - 1));
     dawnK += (target - dawnK) * Math.min(1, dt * 0.8);
     dawnMat.opacity = dawnK * 0.85;
     dawn.visible = dawnK > 0.01;
@@ -583,10 +599,8 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     leaves.scale.set(grow, grow, grow);
     // DMs: contracts waiting for you while you're between jobs
     const idle = !s.activeJobId || s.jobPhase === 'paid';
-    const dms = idle ? s.forum.filter((p) => p.status === 'open').length : 0;
+    const dms = idle ? lifeOpen : 0;
     if (dms !== phoneCount) { phoneCount = dms; drawPhone(dms); }
-    const dmKey = s.forum.filter((p) => p.status === 'open').map((p) => p.id).join(',');
-    if (dmKey !== lastDmKey) { if (lastDmKey && dms) buzzT = 1.6; lastDmKey = dmKey; }
     // buzz: a burst when a new DM lands, then a small nudge every few seconds while unread
     if (dms && !reduced) {
       if (buzzT <= 0 && t % 6 < dt) buzzT = 0.5;
@@ -1018,6 +1032,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   return {
     state(s) {
       state = s;
+      lifeState(s);
       dirty = true;
       gym?.state(s);
       // debrief: pull it up over the center monitor

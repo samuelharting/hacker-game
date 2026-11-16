@@ -513,3 +513,6 @@ h1, h2, h3, p { margin: 0; }
 .tutorial-skip { border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 12px; padding: 0; cursor: pointer; text-decoration: underline; }
 .tutorial-skip:hover { color: var(--bone); }
 @keyframes tutorial-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* zoomed into a CRT: keep the tutorial in the left gutter, clear of the glass and the prompt */
+.desktop.view-focus ~ .tutorial-banner { width: clamp(150px, 18vw, 250px); font-size: 12px; bottom: 120px; }
+.desktop.view-focus ~ .tutorial-banner .tutorial-head { font-size: 15px; }

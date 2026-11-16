@@ -28,7 +28,12 @@ export function createEnding(root: HTMLElement, dispatch: (a: Action) => void) {
     const actions = el('div', 'ending-actions');
     actions.append(
       button('stay in the room', 'text-button', () => { card.hidden = true; tag.hidden = false; }),
-      button('new game', 'primary-button', () => { card.hidden = true; tag.hidden = true; shown = null; dispatch({ type: 'reset' }); }),
+      button('new game', 'primary-button', function (this: HTMLButtonElement) {
+        // two clicks: this wipes the save (and any new game+ progress)
+        const b = actions.querySelector<HTMLButtonElement>('.primary-button')!;
+        if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'sure? wipes your save'; return; }
+        card.hidden = true; tag.hidden = true; shown = null; dispatch({ type: 'reset' });
+      }),
     );
     inner.append(actions);
     card.append(inner);
@@ -48,8 +53,9 @@ export function createEnding(root: HTMLElement, dispatch: (a: Action) => void) {
       tag.textContent = `THE END // ${ENDINGS[s.ending].title}  ·  show`;
       if (shown !== s.ending) {
         shown = s.ending;
-        // let the debrief land first, then the title card
-        setTimeout(show, 600);
+        // let the debrief land first, then the title card. a loaded save (no debrief) just gets the tag.
+        if (s.debrief) setTimeout(show, 600);
+        else tag.hidden = false;
       }
     },
   };

@@ -19,7 +19,7 @@ export function createTutorial(root: HTMLElement, dispatch: (a: Action) => void)
   let key = '';
   return {
     update(s: GameState) {
-      const st = tutorialStep(s);
+      const st = s.flags.onsite ? null : tutorialStep(s); // out of the way during the on-site walk
       const next = st ? st.id : '';
       if (next === key) return;
       key = next;

@@ -85,4 +85,15 @@ describe('new game+: blue team at neon gym', () => {
     term(e, 'help sql');
     expect(lastLines(e, 6)).toContain('examples:');
   });
+  it('ghost triages the SIEM alerts and gives case hints', () => {
+    const e = start();
+    term(e, 'scan', 'connect neon-siem', 'login blueteam CoffeeFirst!');
+    e.dispatch({ type: 'chat', input: 'triage the alerts log for anything weird' });
+    const g = e.getState().chat.filter((m) => m.from === 'model').at(-1)!;
+    expect(g.ran?.length ?? 0).toBeGreaterThan(0);
+    expect(g.ran!.join(' ')).toMatch(/alerts\.log/);
+    e.dispatch({ type: 'chat', input: 'hint' });
+    const h = e.getState().chat.filter((m) => m.from === 'model').at(-1)!;
+    expect(h.text.length).toBeGreaterThan(10);
+  });
 });

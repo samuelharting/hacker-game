@@ -22,7 +22,8 @@ export function withAutosave<E extends Engine>(engine: E, store: StorageLike | n
   game.dispatch = (a: Action) => {
     engine.dispatch(a);
     const phase = engine.getState().jobPhase;
-    if (a.type !== 'tick' || phase !== lastPhase) save();
+    // the dev-server ghost probe (aiInfo) fires on every load: not a player action, never saves
+    if ((a.type !== 'tick' && a.type !== 'aiInfo') || phase !== lastPhase) save();
     lastPhase = phase;
   };
   return {

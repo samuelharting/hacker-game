@@ -89,4 +89,11 @@ describe('save / load', () => {
     expect(e.getState().forum.some((p) => p.id === 'gone-contract')).toBe(false);
     expect(e.getState().forum.find((p) => p.id === 'arcade-kingpin')!.status).toBe('open'); // gate re-checked on load
   });
+  it('the ghost probe on page load never writes a save (no phantom Continue for new players)', () => {
+    const store = memStore();
+    const a = withAutosave(createEngine(), store);
+    a.game.dispatch({ type: 'aiInfo', configured: false });
+    a.game.dispatch({ type: 'tick', dt: 0.5 });
+    expect(store.map.has(SAVE_KEY)).toBe(false);
+  });
 });
