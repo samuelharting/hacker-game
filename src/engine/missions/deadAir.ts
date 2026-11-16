@@ -69,6 +69,7 @@ export const deadAir: Investigation = {
     payoutXmr: 1.2,
     difficulty: 3,
     minRep: 8, // one under the guaranteed rep so the gate never sits razor-thin
+    after: ['moondaddy'], // story order
   },
   intro: [
     'dj_static sent the case files: ~/cases/dead-air/  (brief.txt, midnight.pcap)',

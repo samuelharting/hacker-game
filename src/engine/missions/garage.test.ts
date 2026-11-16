@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine } from '../engine';
+import { markDone } from '../testkit';
 import { GARAGE_CODE, GARAGE_NOTES, checkCode, codesMatching, digitsOf } from './garage';
 
 type E = ReturnType<typeof createEngine>;
@@ -9,6 +10,7 @@ const lastLines = (e: E, n = 20) => e.getState().terminal.slice(-n).map((l) => l
 function start(): E {
   const e = createEngine();
   e.getState().rep = 12;
+  markDone(e, 'neon-gym', 'arcade-kingpin', 'moondaddy', 'dead-air');
   e.dispatch({ type: 'term', input: 'gig' });
   e.dispatch({ type: 'term', input: `solve ${e.getState().gig!.plain}` });
   expect(e.getState().forum.find((p) => p.id === 'parking-garage')!.status).toBe('open');

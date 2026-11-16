@@ -84,6 +84,7 @@ export const arcadeKingpin: Investigation = {
     payoutXmr: 0.6,
     difficulty: 2,
     minRep: 2, // one under the guaranteed rep so the gate never sits razor-thin
+    after: ['neon-gym'], // story order: the gym job comes first
   },
   intro: [
     'carla dropped the case files on your relay: ~/cases/arcade-kingpin/  (brief.txt, scores.log)',

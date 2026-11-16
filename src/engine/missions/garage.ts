@@ -71,6 +71,7 @@ export const garagePost: Omit<ForumPost, 'status' | 'id'> & { minRep: number } =
   payoutXmr: 0.9,
   difficulty: 3,
   minRep: 11, // one under the guaranteed rep so the gate never sits razor-thin
+  after: ['dead-air'], // story order
 };
 
 export const GARAGE_PAYOUT = 0.9;

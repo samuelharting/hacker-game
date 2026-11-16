@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine } from '../engine';
+import { markDone } from '../testkit';
 import { BIO_B64, SCAM_WALLET, SHARED_HASH } from './moonDaddy';
 
 type E = ReturnType<typeof createEngine>;
@@ -11,6 +12,7 @@ const ghost = (e: E) => e.getState().chat.filter((m) => m.from === 'model').at(-
 function start(): E {
   const e = createEngine();
   e.getState().rep = 6; // as if gym + arcade were done
+  markDone(e, 'neon-gym', 'arcade-kingpin');
   e.dispatch({ type: 'term', input: 'gig' });
   e.dispatch({ type: 'term', input: `solve ${e.getState().gig!.plain}` }); // rep change re-checks unlocks
   expect(e.getState().forum.find((p) => p.id === 'moondaddy')!.status).toBe('open');

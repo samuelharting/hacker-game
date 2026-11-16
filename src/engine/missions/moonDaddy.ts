@@ -83,6 +83,7 @@ export const moonDaddy: Investigation = {
     payoutXmr: 0.9,
     difficulty: 3,
     minRep: 5, // one under the guaranteed rep so the gate never sits razor-thin
+    after: ['arcade-kingpin'], // story order: carla vouches for you to the undercity mods
   },
   intro: [
     'the mods dropped a case folder on your relay: ~/cases/moondaddy/  (brief.txt, reports.txt, profiles.txt, crypto-words.txt)',

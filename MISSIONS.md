@@ -39,7 +39,7 @@ Targets are fictional villains or pranks only. No private homes, cameras or lock
 ## Rules
 - Each mission is its own mini-game window (or a 3D on-site scene) launched from the contract. The terminal and ghost stay useful: ghost gives hints and sometimes gets it wrong.
 - Every mission has a trace or suspicion pressure, a payout, rep, and a debrief case file.
-- Missions unlock in order by rep. Side gigs and the shop fill the gaps.
+- Missions unlock in story order (each main job waits for the one before it) plus a rep gate. Side gigs and the shop fill the gaps. Reloading mid-contract resumes it (save keeps the job snapshot).
 
 ## AI-era cyber (what matters now)
 Jobs and tools should reflect how cyber works today, with AI on both sides:

@@ -1,6 +1,6 @@
 // Game engine. All state is fictional story data; commands are puzzle verbs
 // that only change this in-memory state.
-import type { Action, ChatMsg, DebriefItem, Engine, ForumPost, GameState, MapNode, TermLine } from '../contract';
+import type { Action, ChatMsg, DebriefItem, Engine, ForumPost, GameState, JobSave, MapNode, TermLine } from '../contract';
 import { ACHIEVEMENTS, SHOP, titleFor } from '../contract';
 import { newGig, caesar } from './gigs';
 import { neonGymHosts, relayFs, type Host } from './world';
@@ -63,6 +63,7 @@ export interface Internal {
   cwd: Record<string, string>; // per host id ('relay' = your box)
   fsCache: Record<string, VFS>; // built lazily per host
   garage: { notes: Set<string>; opened: boolean; spotted: number; wrong: number } | null; // on-site garage job
+  marks: Record<string, string>; // verdict cases (item id -> verdict)
 }
 
 function freshState(): GameState {
@@ -150,6 +151,7 @@ function freshInternal(hosts: Host[] = neonGymHosts()): Internal {
     cwd: {},
     fsCache: {},
     garage: null,
+    marks: {},
   };
 }
 
@@ -164,7 +166,7 @@ function buildFs(h: Host): VFS {
   return { ...fs, ...(h.fs ?? {}) };
 }
 
-export function createEngine(): Engine & { _internal(): Internal } {
+export function createEngine(): Engine & { _internal(): Internal; jobSnapshot(): JobSave | null } {
   let s = freshState();
   let w = freshInternal();
   const subs = new Set<(st: GameState) => void>();
@@ -483,6 +485,80 @@ export function createEngine(): Engine & { _internal(): Internal } {
     say({ from: 'model', text: wrongCall ? "wrong name. the real one heard us coming. read the debrief, then `retry`." : "we're burned. pull the plug. read the debrief, then `retry` and try a quieter route." });
     s.pcap = null;
     s.debrief = m ? m.debrief({ found: w.found, win: false, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : w.garage ? garageDebrief({ ...w.garage, win: false }) : buildDebrief();
+  }
+
+  // ---- mid-contract save / resume ----------------------------------------
+  const BITS = ['scanned', 'scannedSignage', 'readNotes', 'sniffed', 'foundOnsite', 'usedCrack', 'touchedCam', 'trustedFakePass', 'logsWiped', 'askedGhost'] as const;
+  const NUMS = ['cmdsInside', 'triages', 'ghostSlips', 'caughtSlips'] as const;
+
+  function jobSnapshot(): JobSave | null {
+    if (!s.activeJobId || !['briefed', 'recon', 'inside', 'exfil'].includes(s.jobPhase)) return null;
+    const g = w.garage;
+    return {
+      id: s.activeJobId,
+      phase: s.jobPhase,
+      trace: s.trace,
+      objectives: s.objectives.map((o) => ({ ...o })),
+      log: [...s.log],
+      flags: { ...s.flags },
+      connected: w.connected?.id ?? null,
+      authed: [...w.authed],
+      found: [...w.found],
+      cwd: { ...w.cwd },
+      marks: { ...w.marks },
+      bits: Object.fromEntries(BITS.map((k) => [k, w[k]])),
+      nums: Object.fromEntries(NUMS.map((k) => [k, w[k]])),
+      tvMsg: w.tvMsg,
+      accused: w.accused,
+      garage: g ? { notes: [...g.notes], opened: g.opened, spotted: g.spotted, wrong: g.wrong } : null,
+    };
+  }
+
+  /** Your relay box after a load: home files, every finished case's files, plus the job you're on. */
+  function rebuildRelay(activeId: string | null): VFS {
+    let relay = relayFs();
+    for (const m of INVESTIGATIONS) {
+      const st = s.forum.find((p) => p.id === m.id)?.status;
+      if (st === 'done' || m.id === activeId) relay = { ...relay, ...m.caseFiles() };
+    }
+    if (activeId === JOB_ID) relay['/home/n0body/captures/neonguest-lot.pcap'] = pcapNode(neonGuestCapture());
+    return relay;
+  }
+
+  /** Put a saved contract back on your desk exactly where it was (minus the 3D walk and the open viewer). */
+  function restoreJob(j: JobSave): boolean {
+    const post = s.forum.find((p) => p.id === j.id);
+    if (!post || post.status !== 'taken') return false;
+    const def = INVESTIGATIONS.find((m) => m.id === j.id) ?? null;
+    if (!def && j.id !== JOB_ID && j.id !== GARAGE_ID) return false;
+    w = freshInternal(def ? def.hosts() : j.id === GARAGE_ID ? [] : neonGymHosts());
+    w.mission = def;
+    w.relay = rebuildRelay(j.id);
+    for (const k of BITS) if (typeof j.bits[k] === 'boolean') w[k] = j.bits[k];
+    for (const k of NUMS) if (typeof j.nums[k] === 'number') w[k] = j.nums[k];
+    w.authed = new Set(j.authed.filter((id) => w.hosts.some((h) => h.id === id)));
+    w.found = new Set(j.found.filter((id) => def?.clues.some((c) => c.id === id)));
+    w.cwd = { ...j.cwd };
+    w.marks = { ...j.marks };
+    w.tvMsg = j.tvMsg;
+    w.accused = j.accused;
+    if (j.id === GARAGE_ID) w.garage = j.garage ? { notes: new Set(j.garage.notes), opened: j.garage.opened, spotted: j.garage.spotted, wrong: j.garage.wrong } : { notes: new Set(), opened: false, spotted: 0, wrong: 0 };
+    s.activeJobId = j.id;
+    s.trace = j.trace;
+    s.objectives = j.objectives;
+    s.log = j.log;
+    s.flags = { ...s.flags, ...j.flags, onsite: false, webcam: false };
+    s.debrief = null;
+    s.pcap = null;
+    s.event = null;
+    const host = j.connected ? w.hosts.find((h) => h.id === j.connected) ?? null : null;
+    w.connected = host;
+    // the garage walk can't resume mid-level: you're back at the car
+    s.jobPhase = j.id === GARAGE_ID && j.phase === 'inside' ? 'briefed' : host ? 'inside' : j.phase === 'inside' ? 'recon' : j.phase;
+    s.traceRate = host && s.jobPhase === 'inside' ? insideRate() : 0;
+    out(`[save] resumed: ${post.title}  (trace ${Math.round(s.trace)}%${host ? `, still on ${host.name}` : ''}). \`evidence\` or \`status\` to get your bearings.`, 'sys');
+    syncMap();
+    return true;
   }
 
   /** Contracts open up as your rep grows. */
@@ -1204,10 +1280,13 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         break;
       case 'load':
         s = { ...applySave(freshState(), a.save), ai: s.ai };
-        savedNg = Object.fromEntries(INVESTIGATIONS.filter((m) => m.ngPlus && a.save.forum[m.id] === 'done').map((m) => [m.id, 'done' as const]));
+        savedNg = Object.fromEntries(INVESTIGATIONS.filter((m) => m.ngPlus && (a.save.forum[m.id] === 'done' || (a.save.forum[m.id] === 'taken' && a.save.job?.id === m.id))).map((m) => [m.id, a.save.forum[m.id] as 'done' | 'taken']));
         w = freshInternal();
         webcamTimer = 0;
         unlockPosts(true); // gates may have moved since the save was written
+        w.relay = rebuildRelay(null);
+        if (a.save.job && !restoreJob(a.save.job)) s.forum = s.forum.map((p) => (p.id === a.save.job!.id && p.status === 'taken' ? { ...p, status: 'open' } : p));
+        else if (!a.save.job && s.forum.some((p) => p.status === 'open' && a.save.forum[p.id] === 'taken')) out('[save] the contract you got burned on is back on the board.', 'sys');
         break;
     }
     if (s.trace >= 100 && s.jobPhase !== 'burned' && s.jobPhase !== 'paid') burn();
@@ -1223,5 +1302,6 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     },
     _internal: () => w,
     aiContext,
+    jobSnapshot,
   };
 }

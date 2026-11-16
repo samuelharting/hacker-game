@@ -33,7 +33,7 @@ describe('save / load', () => {
     expect(s.jobPhase).toBe('idle');
   });
 
-  it('a contract you were in the middle of goes back on the board', () => {
+  it('an older save without a job snapshot puts the unfinished contract back on the board', () => {
     const e = createEngine();
     e.dispatch({ type: 'takeJob', id: 'neon-gym' });
     term(e, 'scan');
@@ -43,6 +43,88 @@ describe('save / load', () => {
     expect(e2.getState().activeJobId).toBeNull();
     e2.dispatch({ type: 'takeJob', id: 'neon-gym' });
     expect(e2.getState().activeJobId).toBe('neon-gym');
+  });
+
+  it('reloading mid-contract resumes the gym job: same host, login, trace, logs and objectives', () => {
+    const store = memStore();
+    const a = withAutosave(createEngine(), store);
+    a.game.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!'].forEach((c) => a.game.dispatch({ type: 'term', input: c }));
+    const before = a.game.getState();
+    const raw = readSave(store)!;
+    expect(raw.job?.id).toBe('neon-gym');
+    // survives a JSON round trip (localStorage)
+    const e2 = createEngine();
+    e2.dispatch({ type: 'load', save: parseSave(JSON.stringify(raw))! });
+    const s = e2.getState();
+    expect(s.activeJobId).toBe('neon-gym');
+    expect(s.forum.find((p) => p.id === 'neon-gym')!.status).toBe('taken');
+    expect(s.jobPhase).toBe('inside');
+    expect(s.trace).toBeCloseTo(before.trace);
+    expect(s.traceRate).toBeGreaterThan(0);
+    expect(s.objectives.find((o) => o.id === 'creds')!.done).toBe(true);
+    expect(s.log.length).toBe(before.log.length);
+    expect(s.terminal.at(-1)!.text).toContain('[save] resumed');
+    // still logged in on signage-ctl: finish the job without logging in again
+    ['tv set "back again"', 'cleanup', 'disconnect'].forEach((c) => term(e2, c));
+    expect(e2.getState().jobPhase).toBe('paid');
+    expect(e2.getState().achievements).toContain('clean');
+  });
+
+  it('reloading mid-investigation keeps found evidence and the case files on the relay', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    gym.forEach((c) => term(e, c));
+    e.dispatch({ type: 'takeJob', id: 'arcade-kingpin' });
+    term(e, 'grep KNG cases/arcade-kingpin/scores.log');
+    const found = e._internal().found.size;
+    expect(found).toBeGreaterThan(0);
+    const e2 = createEngine();
+    e2.dispatch({ type: 'load', save: JSON.parse(JSON.stringify(toSave(e.getState(), 0, e.jobSnapshot()))) });
+    expect(e2.getState().activeJobId).toBe('arcade-kingpin');
+    expect(e2._internal().found.size).toBe(found);
+    term(e2, 'cat cases/arcade-kingpin/scores.log');
+    expect(e2.getState().terminal.at(-1)!.kind).not.toBe('err');
+    for (const c of ['connect palace-office', 'login carla Muncher4Life', `sql "SELECT * FROM scores WHERE initials = 'KNG'"`, "grep KNG /var/log/leaderboard/admin-api.log | head -n 1 | awk '{print $6}' | cut -d= -f2 | base64 -d", 'accuse kev']) term(e2, c);
+    expect(e2.getState().jobPhase).toBe('paid');
+  });
+
+  it('a garage save resumes at the car with the read notes, and a corrupt job only drops the job', () => {
+    const e = createEngine();
+    const st = e.getState();
+    st.rep = 12;
+    st.forum.forEach((p) => { if (['neon-gym', 'arcade-kingpin', 'moondaddy', 'dead-air'].includes(p.id)) p.status = 'done'; });
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    e.dispatch({ type: 'takeJob', id: 'parking-garage' });
+    e.dispatch({ type: 'garage', event: 'start' });
+    e.dispatch({ type: 'garage', event: 'note', value: 'pillar' });
+    const sv = toSave(e.getState(), 0, e.jobSnapshot());
+    const e2 = createEngine();
+    e2.dispatch({ type: 'load', save: sv });
+    expect(e2.getState().jobPhase).toBe('briefed');
+    expect(e2.getState().flags.onsite).toBe(false);
+    expect(e2.getState().flags.note_pillar).toBe(true);
+    expect(e2._internal().garage!.notes.has('pillar')).toBe(true);
+    const bad = parseSave(JSON.stringify({ ...sv, job: { id: 'parking-garage', phase: 'party', trace: 'x' } }))!;
+    expect(bad).not.toBeNull();
+    expect(bad.job).toBeNull();
+    const e3 = createEngine();
+    e3.dispatch({ type: 'load', save: bad });
+    expect(e3.getState().activeJobId).toBeNull();
+    expect(e3.getState().forum.find((p) => p.id === 'parking-garage')!.status).toBe('open');
+    expect(e3.getState().rep).toBe(e.getState().rep);
+  });
+
+  it('autosave also writes when a tick pushes the trace past a 5% step', () => {
+    const store = memStore();
+    const a = withAutosave(createEngine(), store);
+    a.game.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    ['scan', 'connect 10.0.7.12'].forEach((c) => a.game.dispatch({ type: 'term', input: c }));
+    const n = a.saves;
+    for (let i = 0; i < 80; i++) a.game.dispatch({ type: 'tick', dt: 0.1 });
+    expect(a.saves).toBeGreaterThan(n);
+    expect(readSave(store)!.job!.trace).toBeGreaterThan(5);
   });
 
   it('corrupt JSON or another version is ignored', () => {

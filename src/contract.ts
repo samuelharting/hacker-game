@@ -148,8 +148,8 @@ export type Action =
   | { type: 'tutorial'; op: 'look' | 'skip' | 'on' }
   | { type: 'reset' };
 
-/** Campaign progress kept in localStorage (see src/engine/save.ts). Mid-job state is not saved:
- *  an unfinished contract goes back on the board on load. */
+/** Campaign progress kept in localStorage (see src/engine/save.ts). The contract in progress
+ *  rides along in `job` (plain JSON) and resumes on load; a burned one goes back on the board. */
 export interface SaveData {
   v: number;
   at: number; // ms timestamp
@@ -163,12 +163,35 @@ export interface SaveData {
   flags: Record<string, boolean>; // only the long-lived ones (PERSIST_FLAGS)
   terminal: TermLine[];
   chat: ChatMsg[];
+  job?: JobSave | null; // the contract in progress (absent in older saves)
+}
+
+/** Mid-contract snapshot, plain JSON only. Hosts, case files and captures are rebuilt from the mission definitions. */
+export interface JobSave {
+  id: string;
+  phase: GameState['jobPhase'];
+  trace: number;
+  objectives: GameState['objectives'];
+  log: string[];
+  flags: Record<string, boolean>;
+  connected: string | null; // host id
+  authed: string[];
+  found: string[];
+  cwd: Record<string, string>;
+  marks: Record<string, string>; // verdict cases: item id -> verdict
+  bits: Record<string, boolean>; // per-job progress bits (scanned, readNotes, ...)
+  nums: Record<string, number>; // per-job counters (triages, slips, ...)
+  tvMsg: string | null;
+  accused: string | null;
+  garage: { notes: string[]; opened: boolean; spotted: number; wrong: number } | null;
 }
 
 export interface Engine {
   getState(): GameState;
   /** short text summary of the game state for the real-AI ghost prompt */
   aiContext?(): string;
+  /** the contract in progress as plain JSON, or null between contracts (autosave writes it) */
+  jobSnapshot?(): JobSave | null;
   dispatch(a: Action): void;
   subscribe(fn: (s: GameState) => void): () => void;
 }

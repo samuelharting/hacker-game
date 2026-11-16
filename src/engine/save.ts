@@ -1,6 +1,6 @@
 // Save / load of campaign progress. Pure functions; the storage itself is injected
 // (localStorage in the browser, a Map in tests). Fictional game data only.
-import type { GameState, SaveData } from '../contract';
+import type { GameState, JobSave, SaveData } from '../contract';
 
 export const SAVE_KEY = 'undercity.save';
 export const SAVE_VERSION = 1;
@@ -13,7 +13,7 @@ export interface StorageLike {
   removeItem(k: string): void;
 }
 
-export function toSave(s: GameState, now = Date.now()): SaveData {
+export function toSave(s: GameState, now = Date.now(), job: JobSave | null = null): SaveData {
   const flags: Record<string, boolean> = {};
   for (const k of PERSIST_FLAGS) if (s.flags[k]) flags[k] = true;
   return {
@@ -29,11 +29,44 @@ export function toSave(s: GameState, now = Date.now()): SaveData {
     flags,
     terminal: s.terminal.slice(-30),
     chat: s.chat.slice(-20),
+    job,
   };
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
+const pick = <T>(x: unknown, ok: (v: unknown) => v is T): Record<string, T> =>
+  x && typeof x === 'object' && !Array.isArray(x) ? (Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([, v]) => ok(v))) as Record<string, T>) : {};
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const isStr = (v: unknown): v is string => typeof v === 'string';
+
+const JOB_PHASES: GameState['jobPhase'][] = ['briefed', 'recon', 'inside', 'exfil'];
+
+/** A corrupt job snapshot only drops the job (that contract goes back on the board), never the whole save. */
+export function parseJob(x: unknown): JobSave | null {
+  if (!x || typeof x !== 'object') return null;
+  const j = x as Partial<JobSave>;
+  if (typeof j.id !== 'string' || !JOB_PHASES.includes(j.phase as GameState['jobPhase']) || !isNum(j.trace) || !Array.isArray(j.objectives)) return null;
+  const g = j.garage as Partial<NonNullable<JobSave['garage']>> | null | undefined;
+  return {
+    id: j.id,
+    phase: j.phase as GameState['jobPhase'],
+    trace: Math.max(0, Math.min(99, j.trace)),
+    objectives: j.objectives.filter((o) => o && typeof o.id === 'string' && typeof o.text === 'string').map((o) => ({ id: o.id, text: o.text, done: !!o.done })),
+    log: strs(j.log).slice(-50),
+    flags: pick(j.flags, isBool),
+    connected: typeof j.connected === 'string' ? j.connected : null,
+    authed: strs(j.authed),
+    found: strs(j.found),
+    cwd: pick(j.cwd, isStr),
+    marks: pick(j.marks, isStr),
+    bits: pick(j.bits, isBool),
+    nums: pick(j.nums, isNum),
+    tvMsg: typeof j.tvMsg === 'string' ? j.tvMsg.slice(0, 80) : null,
+    accused: typeof j.accused === 'string' ? j.accused : null,
+    garage: g && typeof g === 'object' ? { notes: strs(g.notes), opened: !!g.opened, spotted: isNum(g.spotted) ? g.spotted : 0, wrong: isNum(g.wrong) ? g.wrong : 0 } : null,
+  };
+}
 
 /** Parse + validate. Corrupt JSON or another version -> null (the game starts fresh). */
 export function parseSave(raw: string | null): SaveData | null {
@@ -55,6 +88,7 @@ export function parseSave(raw: string | null): SaveData | null {
       flags: d.flags && typeof d.flags === 'object' ? (d.flags as Record<string, boolean>) : {},
       terminal: Array.isArray(d.terminal) ? d.terminal.filter((l) => l && typeof l.text === 'string').slice(-30) : [],
       chat: Array.isArray(d.chat) ? d.chat.filter((m) => m && typeof m.text === 'string').slice(-20) : [],
+      job: parseJob(d.job),
     };
   } catch {
     return null;
@@ -62,7 +96,7 @@ export function parseSave(raw: string | null): SaveData | null {
 }
 
 /** Lay saved progress over a fresh state. Posts match by id and only take their status,
- *  so new contracts and changed gates come from the current build. */
+ *  so new contracts and changed gates come from the current build. The engine resumes `d.job` itself. */
 export function applySave(fresh: GameState, d: SaveData): GameState {
   const flags = { ...fresh.flags };
   for (const k of PERSIST_FLAGS) if (d.flags[k]) flags[k] = true;
@@ -77,12 +111,13 @@ export function applySave(fresh: GameState, d: SaveData): GameState {
     flags,
     forum: fresh.forum.map((p) => {
       const st = d.forum[p.id];
-      // a contract you were in the middle of (or burned on) goes back on the board
+      // the contract in progress stays taken (the engine resumes it); a burned one goes back on the board
       if (st === 'done') return { ...p, status: 'done' };
+      if (st === 'taken' && d.job?.id === p.id) return { ...p, status: 'taken' };
       if (st === 'taken' || st === 'open') return { ...p, status: 'open' };
       return p;
     }),
-    terminal: [...d.terminal, { kind: 'sys', text: '[save] progress restored. any contract you were in the middle of is back on the board.' }],
+    terminal: [...d.terminal, { kind: 'sys', text: '[save] progress restored.' }],
     chat: d.chat.length ? d.chat : fresh.chat,
   };
 }
@@ -95,10 +130,10 @@ export function readSave(store: StorageLike | null): SaveData | null {
     return null;
   }
 }
-export function writeSave(store: StorageLike | null, s: GameState): boolean {
+export function writeSave(store: StorageLike | null, s: GameState, job: JobSave | null = null): boolean {
   if (!store) return false;
   try {
-    store.setItem(SAVE_KEY, JSON.stringify(toSave(s)));
+    store.setItem(SAVE_KEY, JSON.stringify(toSave(s, Date.now(), job)));
     return true;
   } catch {
     return false;
@@ -115,5 +150,5 @@ export function clearSave(store: StorageLike | null): void {
 /** One-line summary for the boot menu. */
 export function saveSummary(d: SaveData, total: number): string {
   const done = Object.values(d.forum).filter((st) => st === 'done').length;
-  return `rep ${d.rep}  ·  ${d.xmr.toFixed(3)} XMR  ·  ${done}/${total} contracts${d.ending ? `  ·  ending: ${d.ending}` : ''}`;
+  return `rep ${d.rep}  ·  ${d.xmr.toFixed(3)} XMR  ·  ${done}/${total} contracts${d.job ? '  ·  mid-contract' : ''}${d.ending ? `  ·  ending: ${d.ending}` : ''}`;
 }

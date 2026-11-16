@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine } from './engine';
+import { markDone } from './testkit';
 
 type E = ReturnType<typeof createEngine>;
 const term = (e: E, input: string) => e.dispatch({ type: 'term', input });
@@ -49,6 +50,7 @@ describe('regressions', () => {
     m.dispatch({ type: 'takeJob', id: 'neon-gym' }); // no-op: gym is done
     const e2 = createEngine();
     e2.getState().rep = 3;
+    markDone(e2, 'neon-gym');
     term(e2, 'gig');
     term(e2, `solve ${e2.getState().gig!.plain}`);
     e2.dispatch({ type: 'takeJob', id: 'arcade-kingpin' });
@@ -64,11 +66,13 @@ describe('regressions', () => {
   it('a burned contract goes back on the board when you take another one', () => {
     const e = createEngine();
     e.getState().rep = 6;
+    markDone(e, 'neon-gym');
     term(e, 'gig');
     term(e, `solve ${e.getState().gig!.plain}`);
     e.dispatch({ type: 'takeJob', id: 'arcade-kingpin' });
     term(e, 'accuse dmitri');
     expect(e.getState().jobPhase).toBe('burned');
+    e.getState().forum.find((p) => p.id === 'moondaddy')!.status = 'open'; // fixture: some other open contract
     e.dispatch({ type: 'takeJob', id: 'moondaddy' });
     expect(e.getState().activeJobId).toBe('moondaddy');
     expect(e.getState().forum.find((p) => p.id === 'arcade-kingpin')!.status).toBe('open');
@@ -97,5 +101,24 @@ describe('regressions', () => {
     // minimum rep per finished contract is 3 (gym, arcade, moondaddy, dead air, garage)
     const order = ['arcade-kingpin', 'moondaddy', 'dead-air', 'parking-garage', 'who-set-you-up'];
     order.forEach((id, i) => expect(gates[id], id).toBeLessThanOrEqual(3 * (i + 1) - 1));
+  });
+});
+
+describe('story order', () => {
+  it('moondaddy waits for the arcade job to be done, not just for rep', () => {
+    const e = createEngine();
+    e.getState().rep = 30;
+    markDone(e, 'neon-gym');
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    const st = (id: string) => e.getState().forum.find((p) => p.id === id)!.status;
+    expect(st('arcade-kingpin')).toBe('open');
+    expect(st('moondaddy')).toBe('locked');
+    expect(st('dead-air')).toBe('locked');
+    markDone(e, 'arcade-kingpin');
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    expect(st('moondaddy')).toBe('open');
+    expect(st('dead-air')).toBe('locked');
   });
 });
