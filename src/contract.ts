@@ -13,7 +13,9 @@ export interface ChatMsg {
   text: string;
   // commands the model "ran" for this reply, echoed into the terminal too
   ran?: string[];
-  // mentor note: what it ran and why (learning)
+  // one line, always visible under the commands: why it ran them
+  why?: string;
+  // mentor note: the real-world concept (learning), collapsed
   explain?: string;
 }
 

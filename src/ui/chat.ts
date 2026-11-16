@@ -54,6 +54,7 @@ export function createChat(dispatch: (action: Action) => void): View<GameState> 
       const ran = el('div', 'ran-commands');
       ran.append(el('span', 'micro-label', 'RAN'));
       for (const command of msg.ran) ran.append(el("code", "", command));
+      if (msg.why) ran.append(el('span', 'ran-why', `why: ${msg.why}`));
       bubble.append(ran);
     }
     if (msg.explain) {

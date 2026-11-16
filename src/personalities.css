@@ -124,3 +124,7 @@
 @keyframes shake { 10%, 90% { transform: translate(-2px, 1px); } 20%, 80% { transform: translate(4px, -2px); } 30%, 50%, 70% { transform: translate(-6px, 2px); } 40%, 60% { transform: translate(6px, -1px); } }
 @media (prefers-reduced-motion: reduce) { .desktop.shake, body.shake-den canvas { animation: none; } }
 .mute-button { background: transparent; border: 1px solid var(--line-2); color: var(--text-2); font-size: 12px; padding: 2px 8px; letter-spacing: 1px; }
+
+/* ghost copilot: the one-line why under the commands it ran */
+.ran-why { display: block; margin-top: 4px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4; color: #9fb4d8; font-style: italic; }
+.window-ai .ran-commands code { font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 14px; color: #e6c46a; overflow-wrap: anywhere; }

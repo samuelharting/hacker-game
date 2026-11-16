@@ -6,7 +6,8 @@ import { newGig, caesar } from './gigs';
 import { neonGymHosts, relayFs, type Host } from './world';
 import { runPipeline, tokenize, SHELL_COMMANDS, type ShellCtx, type VFS } from './shell';
 import { parseScanArgs, scanReport } from './scanner';
-import { sidekickReply } from './sidekick';
+import { sidekickReply, whyFor, type SidekickReply } from './sidekick';
+import { copilotReply, type CopilotReply } from './copilot';
 
 const JOB_ID = 'neon-gym';
 const PAYOUT = 0.35;
@@ -30,6 +31,10 @@ export interface Internal {
   eventCd: number; // seconds until the next random event can fire
   eventLeft: number; // seconds the current event lasts
   traceMul: number;
+  triages: number; // copilot triage asks this job (drives when ghost gets sloppy)
+  lastSlip: CopilotReply | null;
+  ghostSlips: number;
+  caughtSlips: number;
   relay: VFS; // your own box
   cwd: Record<string, string>; // per host id ('relay' = your box)
   fsCache: Record<string, VFS>; // built lazily per host
@@ -120,6 +125,10 @@ function freshInternal(): Internal {
     eventCd: 30,
     eventLeft: 0,
     traceMul: 1,
+    triages: 0,
+    lastSlip: null,
+    ghostSlips: 0,
+    caughtSlips: 0,
     relay: relayFs(),
     cwd: {},
     fsCache: {},
@@ -537,20 +546,41 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
   }
 
   /** Run a toolkit pipeline against the box you are on (or your own relay). */
-  function shell(line: string) {
+  function shellCtx(quiet = false): ShellCtx | null {
     const h = w.connected;
-    if (h && h.access === 'login' && !w.authed.has(h.id)) return out('permission denied. log in first.', 'err');
+    if (h && h.access === 'login' && !w.authed.has(h.id)) return null;
     const key = h ? h.id : 'relay';
     const fs = h ? (w.fsCache[key] ??= buildFs(h)) : w.relay;
-    const ctx: ShellCtx = {
+    return {
       fs,
       cwd: w.cwd[key] ?? (h ? hostHome(h) : '/home/n0body'),
       tables: h?.tables,
-      onRead: (path) => onFileRead(h, path),
+      onRead: quiet ? undefined : (path) => onFileRead(h, path),
     };
+  }
+  function shell(line: string) {
+    const ctx = shellCtx();
+    if (!ctx) return out('permission denied. log in first.', 'err');
     const r = runPipeline(line, ctx);
-    w.cwd[key] = ctx.cwd;
+    w.cwd[w.connected ? w.connected.id : 'relay'] = ctx.cwd;
     if (r.out) out(r.out, r.ok ? 'out' : 'err');
+  }
+
+  /** ghost as copilot: toolkit triage on the box you're on. Returns null if it's not a toolkit ask. */
+  function copilot(input: string): SidekickReply | null {
+    const ctx = shellCtx(true);
+    if (!ctx) {
+      return /weird|triage|decode|base64|hash|grep|sql|capture|pcap|suspicious|outlier/i.test(input)
+        ? { text: "can't read anything on this box until we're logged in.", run: [] }
+        : null;
+    }
+    const sloppy = !has('ghost2') && w.triages % 3 === 0;
+    const r = copilotReply(input, { fs: ctx.fs, cwd: ctx.cwd, tables: ctx.tables, exec: (l) => runPipeline(l, { ...ctx, onRead: undefined }), sloppy, lastSlip: w.lastSlip });
+    if (!r) return null;
+    if (r.run.length && !r.fix && r.why !== 'reran with the right flags to check my own work.') w.triages++;
+    if (r.slipped) { w.triages++; w.lastSlip = r; w.ghostSlips++; }
+    else if (r.why === 'reran with the right flags to check my own work.') { w.lastSlip = null; w.caughtSlips++; }
+    return { text: r.text, run: r.run, why: r.why || undefined, explain: r.explain };
   }
 
   function onFileRead(h: Host | null, path: string) {
@@ -746,11 +776,11 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
       case 'chat': {
         say({ from: 'you', text: a.input });
         if (s.activeJobId) w.askedGhost = true;
-        const r = sidekickReply(a.input, { state: s, w });
+        const r = copilot(a.input) ?? sidekickReply(a.input, { state: s, w });
         for (const c of r.run) runCommand(c, true);
         if (r.trace) addTrace(r.trace);
         if (r.fakePass) s.flags = { ...s.flags, ghostLied: true };
-        say({ from: 'model', text: r.text, ran: r.run.length ? r.run : undefined, explain: r.explain });
+        say({ from: 'model', text: r.text, ran: r.run.length ? r.run : undefined, why: r.run.length ? r.why ?? whyFor(r.run) : undefined, explain: r.explain });
         break;
       }
       case 'takeJob':

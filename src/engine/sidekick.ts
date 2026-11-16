@@ -7,6 +7,7 @@ import type { Internal } from './engine';
 export interface SidekickReply {
   text: string;
   run: string[];
+  why?: string;
   explain?: string;
   trace?: number;
   fakePass?: boolean;
@@ -173,4 +174,27 @@ function hint(s: GameState, w: Internal): string {
   if (!s.flags.tvsHacked) return 'you\'re in signage-ctl. put something on the tvs: `tv set "msg"`.';
   if (!w.logsWiped) return 'tvs are done. wipe our entries on signage-ctl (`cleanup`) before we leave.';
   return 'all clean. `disconnect` and get paid.';
+}
+
+const WHY: Record<string, string> = {
+  scan: "map what's out there before touching anything.",
+  nmap: "map what's out there before touching anything.",
+  connect: 'need a session on that box first.',
+  login: 'used creds we actually found: quiet, one login, no failures.',
+  crack: 'no creds, so brute force. it works, but every attempt gets logged.',
+  ls: 'look at what files are lying around first.',
+  cat: 'staff leave passwords in text files. reading is quieter than cracking.',
+  tv: 'the signage box drives both screens, so one command hits both.',
+  logs: 'check what the box recorded about us.',
+  cleanup: "wipe our lines so nobody can rebuild the session later.",
+  disconnect: 'leave before the trace fills.',
+  gig: 'small cipher job, quick XMR while we wait.',
+  shop: 'see what we can afford.',
+};
+/** One-line why for a list of commands ghost ran (the most meaningful verb wins). */
+export function whyFor(run: string[]): string {
+  for (const verb of ['crack', 'tv', 'cleanup', 'login', 'cat', 'scan', 'nmap', 'disconnect', 'gig', 'shop', 'connect', 'ls', 'logs']) {
+    if (run.some((c) => c.split(/\s+/)[0] === verb)) return WHY[verb];
+  }
+  return 'quickest way to get the answer.';
 }
