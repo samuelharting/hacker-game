@@ -213,3 +213,4 @@
 .ghost-trust.mid .trust-fill { background: #c9a227; }
 .ghost-trust .trust-text { white-space: nowrap; color: #b6c4dc; }
 @media (prefers-reduced-motion: reduce) { .ghost-trust .trust-fill { transition: none; } }
+.locked-why { margin: 10px 2px 0; font-size: 15px; line-height: 1.4; color: var(--amber); }

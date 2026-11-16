@@ -27,12 +27,14 @@ export function aiAllowed(line: string): boolean {
   if (stages[0][0] === 'crack' && stages[0].length < 3) return false; // hash cracker only, never the loud host brute force
   return true;
 }
-import { sidekickReply, whyFor, type SidekickReply } from './sidekick';
+import { hint as gymHint, sidekickReply, whyFor, type SidekickReply } from './sidekick';
 import { copilotReply, type CopilotReply } from './copilot';
 
 const JOB_ID = 'neon-gym';
 const PAYOUT = 0.35;
-const INSIDE_RATE = 0.9; // trace per second while connected
+const INSIDE_RATE = 0.26; // trace per second while connected (first job + tutorial: ~25 s per command still gets out)
+const STUCK_FIRST_JOB = 45; // seconds with no progress before ghost offers a hint (first job)
+const STUCK_AFTER = 75; // ...on later jobs
 
 export interface Internal {
   hosts: Host[];
@@ -65,6 +67,10 @@ export interface Internal {
   fsCache: Record<string, VFS>; // built lazily per host
   garage: { notes: Set<string>; opened: boolean; spotted: number; wrong: number } | null; // on-site garage job
   marks: Record<string, string>; // verdict cases (item id -> verdict)
+  progressKey: string; // objectives done + evidence found, for the stuck nudge
+  stuckT: number;
+  nudged: boolean;
+  asideSaid: boolean; // ghost's trust aside already said on this job
 }
 
 function freshState(): GameState {
@@ -154,6 +160,10 @@ function freshInternal(hosts: Host[] = neonGymHosts()): Internal {
     fsCache: {},
     garage: null,
     marks: {},
+    progressKey: '',
+    stuckT: 0,
+    nudged: false,
+    asideSaid: false,
   };
 }
 
@@ -498,6 +508,22 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     s.pcap = null;
     remember(false);
     s.debrief = m ? m.debrief({ found: w.found, win: false, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : w.garage ? garageDebrief({ ...w.garage, win: false }) : buildDebrief();
+  }
+
+  /** If a job sits with no new objective or evidence for a while, ghost offers the current hint once
+   *  per stage (sooner on the first job). Returns true when it spoke. */
+  function stuckNudge(dt: number): boolean {
+    if (!s.activeJobId || !['briefed', 'recon', 'inside'].includes(s.jobPhase) || s.flags.onsite || s.flags.chooseEnding || s.flags.ghostOffline || s.flags.aiOffline) return false;
+    const key = `${s.activeJobId}:${s.objectives.filter((o) => o.done).length}:${w.found.size}:${w.garage?.notes.size ?? 0}`;
+    if (key !== w.progressKey) { w.progressKey = key; w.stuckT = 0; w.nudged = false; return false; }
+    if (w.nudged) return false;
+    w.stuckT += dt;
+    if (w.stuckT < (s.activeJobId === JOB_ID ? STUCK_FIRST_JOB : STUCK_AFTER)) return false;
+    w.nudged = true;
+    const tip = w.mission ? w.mission.hint(w.found) : w.garage ? null : gymHint(s, w);
+    if (!tip) return false;
+    say({ from: 'model', text: `stuck? ${tip}${s.jobPhase === 'inside' ? ' and remember, trace only climbs while we are connected.' : ''}` });
+    return true;
   }
 
   /** ghost files the case away (win or burn) so it can bring it up later */
@@ -993,7 +1019,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         : null;
     }
     const sloppy = !has('ghost2') && w.triages % 3 === 0;
-    const r = copilotReply(input, { fs: ctx.fs, cwd: ctx.cwd, tables: ctx.tables, exec: (l) => runPipeline(l, { ...ctx, onRead: undefined }), sloppy, lastSlip: w.lastSlip, focus: s.activeJobId ? `/home/n0body/cases/${s.activeJobId}/` : undefined });
+    const r = copilotReply(input, { fs: ctx.fs, cwd: ctx.cwd, tables: ctx.tables, exec: (l) => runPipeline(l, { ...ctx, onRead: undefined }), sloppy, lastSlip: w.lastSlip, focus: s.activeJobId ? `/home/n0body/cases/${s.activeJobId}/` : undefined, recent: s.terminal.slice(-12).map((l) => l.text).join('\n') });
     if (!r) return null;
     if (r.run.length && !r.fix && r.why !== 'reran with the right flags to check my own work.') w.triages++;
     if (r.slipped) { w.triages++; w.lastSlip = r; w.ghostSlips++; s.ghost = { ...s.ghost, slips: s.ghost.slips + 1 }; }
@@ -1275,6 +1301,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         buy(a.id);
         break;
       case 'tick': {
+        const nudged = stuckNudge(a.dt);
         if (webcamTimer > 0) {
           webcamTimer -= a.dt;
           if (webcamTimer <= 0) s.flags = { ...s.flags, webcam: false };
@@ -1286,8 +1313,8 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
           s.trace = Math.min(100, s.trace + s.traceRate * w.traceMul * a.dt);
           if (hadEvent !== s.event) { if (s.trace >= 100) burn(); break; }
           if (s.trace >= 100) burn();
-          else if (Math.floor(s.trace) === before && webcamTimer <= 0) return; // nothing visible changed
-        } else if (webcamTimer <= 0) {
+          else if (Math.floor(s.trace) === before && webcamTimer <= 0 && !nudged) return; // nothing visible changed
+        } else if (webcamTimer <= 0 && !nudged) {
           return;
         }
         break;

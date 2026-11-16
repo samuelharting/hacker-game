@@ -14,6 +14,7 @@ export interface CopilotCtx {
   sloppy: boolean; // true = this answer gets the slightly wrong flag
   lastSlip: CopilotReply | null; // the previous sloppy answer, for "are you sure?"
   focus?: string; // folder of the case you're on: its files win ties against old jobs' files
+  recent?: string; // the last few terminal lines, so "decode that" can mean what's on screen
 }
 export interface CopilotReply {
   text: string;
@@ -37,7 +38,10 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
     return { text: c.lastSlip.fixText ?? 'reran it properly.', run: c.lastSlip.fix, why: 'reran with the right flags to check my own work.', explain: 'always re-run an AI\'s query yourself before you act on it. a single flag changes the answer.' };
   }
 
-  const hashInMsg = raw.match(/\b([a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|\$2[aby]\$\S+)\b/i)?.[1];
+  const HASH = /\b([a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|\$2[aby]\$\S+)\b/i;
+  // "crack the shared hash": no hash pasted, so use the newest one on screen
+  const onScreen = has(t, 'crack') && has(t, 'hash') ? (c.recent ?? '').split('\n').reverse().map((l) => l.match(HASH)?.[1]).find(Boolean) : undefined;
+  const hashInMsg = raw.match(HASH)?.[1] ?? onScreen;
   if (hashInMsg && has(t, 'crack', 'reverse', 'password')) {
     // every wordlist on the box, the case's own lists first, big generic ones last
     const lists = Object.keys(c.fs).filter((k) => /wordlist|rockyou|words|\.lst$/.test(k) && c.fs[k].kind !== 'pcap').sort((a, b) => Number(!!c.focus && b.startsWith(c.focus)) - Number(!!c.focus && a.startsWith(c.focus)) || Number(/rockyou/.test(b)) - Number(/rockyou/.test(a)));
@@ -68,7 +72,21 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
       const r = c.exec(line);
       return { text: r.ok ? `decoded: ${r.out.slice(0, 160)}` : "that's not valid base64.", run: [line], why: 'base64 is an encoding, not encryption. -d turns it back.', explain: 'base64 hides nothing. secrets "obscured" with it are plain text to anyone who looks.' };
     }
-    if (!file) return { text: 'decode what? name the file, or paste the string.', run: [], why: '' };
+    if (!file) {
+      // "decode that" / "the base64 in that KNG line": use what's on screen, lines that share a word with the ask first
+      const words = t.split(/[^a-z0-9_]+/).filter((w) => w.length > 2 && !['the', 'base64', 'decode', 'that', 'line', 'this', 'value', 'encoded', 'string'].includes(w));
+      const lines = (c.recent ?? '').split('\n').reverse();
+      const ranked = [...lines.filter((l) => words.some((w) => l.toLowerCase().includes(w))), ...lines];
+      for (const l of ranked) {
+        const tok = (l.match(B64RE) ?? []).find((x) => x.length % 4 === 0 && /[A-Z]/.test(x) && /[a-z]/.test(x) && /\d|=/.test(x));
+        if (!tok) continue;
+        const line = `echo ${tok} | base64 -d`;
+        const r = c.exec(line);
+        if (!r.ok) continue;
+        return { text: `decoded the one on screen: ${r.out.slice(0, 160)}`, run: [line], why: 'took the base64 value from the output we just looked at and decoded it.', explain: 'HTTP Basic auth is just user:password in base64. anyone who can read the log or the traffic can read the password.' };
+      }
+      return { text: 'decode what? name the file, or paste the string.', run: [], why: '' };
+    }
     const line = `base64 -d ${q(file)}`;
     const r = c.exec(line);
     if (r.ok) return { text: `decoded: ${r.out.slice(0, 160)}`, run: [line], why: 'base64 is an encoding, not encryption. -d turns it back.', explain: 'base64 hides nothing. secrets "obscured" with it are plain text to anyone who looks.' };

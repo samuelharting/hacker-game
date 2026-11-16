@@ -105,10 +105,10 @@ export interface AiInfo {
 
 export interface ShopItem { id: string; name: string; price: number; blurb: string }
 export const SHOP: ShopItem[] = [
-  { id: 'relay', name: 'quiet relay', price: 0.2, blurb: 'trace builds 30% slower while you are inside a target.' },
-  { id: 'cracker', name: 'faster cracker', price: 0.15, blurb: 'the crack command costs half the trace.' },
-  { id: 'ghost2', name: 'ghost v2 weights', price: 0.25, blurb: "ghost stops making things up and gives sharper hints." },
-  { id: 'scrubber', name: 'log scrubber', price: 0.1, blurb: 'cleanup works from any host you are logged into.' },
+  { id: 'relay', name: 'quiet relay', price: 0.3, blurb: 'trace builds 30% slower while you are inside a target.' },
+  { id: 'cracker', name: 'faster cracker', price: 0.25, blurb: 'the crack command costs half the trace.' },
+  { id: 'ghost2', name: 'ghost v2 weights', price: 0.6, blurb: "ghost stops making things up and gives sharper hints." },
+  { id: 'scrubber', name: 'log scrubber', price: 0.15, blurb: 'cleanup works from any host you are logged into.' },
 ];
 
 export interface Achievement { id: string; name: string; text: string }

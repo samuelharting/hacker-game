@@ -66,7 +66,7 @@ describe('rep, achievements, shop', () => {
     e.dispatch({ type: 'takeJob', id: 'neon-gym' });
     term(e, 'scan');
     term(e, 'connect frontdesk-pc');
-    for (let i = 0; i < 3000 && e.getState().jobPhase !== 'burned'; i++) e.dispatch({ type: 'tick', dt: 0.1 });
+    for (let i = 0; i < 8000 && e.getState().jobPhase !== 'burned'; i++) e.dispatch({ type: 'tick', dt: 0.1 });
     expect(e.getState().jobPhase).toBe('burned');
     expect(e.getState().achievements).toContain('burned');
     term(e, 'retry');

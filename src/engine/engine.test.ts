@@ -52,7 +52,7 @@ describe('neon gym job', () => {
     e.dispatch({ type: 'takeJob', id: 'neon-gym' });
     term(e, 'scan');
     term(e, 'connect frontdesk-pc');
-    for (let i = 0; i < 2000; i++) e.dispatch({ type: 'tick', dt: 0.1 });
+    for (let i = 0; i < 5000; i++) e.dispatch({ type: 'tick', dt: 0.1 });
     expect(e.getState().jobPhase).toBe('burned');
     expect(e.getState().debrief).not.toBeNull();
   });

@@ -122,3 +122,43 @@ describe('story order', () => {
     expect(st('dead-air')).toBe('locked');
   });
 });
+
+describe('board: locked contracts say why', () => {
+  it('names the rep gate and the story job that has to come first', async () => {
+    const { lockedWhy } = await import('../ui/forum');
+    const e = createEngine();
+    const md = e.getState().forum.find((p) => p.id === 'moondaddy')!;
+    expect(lockedWhy(md, e.getState())).toBe('unlocks at rep 5 (you have 0), after arcade kingpin.');
+    e.getState().rep = 9;
+    expect(lockedWhy(md, e.getState())).toBe('unlocks after arcade kingpin.');
+  });
+});
+
+describe('ghost reads the screen', () => {
+  it('"decode the base64 in that KNG line" decodes the value we just grepped', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    gym.forEach((c) => term(e, c));
+    e.dispatch({ type: 'takeJob', id: 'arcade-kingpin' });
+    ['connect palace-office', 'login carla Muncher4Life', 'grep KNG /var/log/leaderboard/admin-api.log'].forEach((c) => term(e, c));
+    chat(e, 'decode the base64 in that KNG line');
+    expect(ghost(e).text).toContain('kev:');
+    expect(ghost(e).ran).toEqual(['echo a2V2OmFyY2FkZWtpbmch | base64 -d']);
+  });
+});
+
+describe('ghost cracks the hash on screen', () => {
+  it('"crack the shared hash" uses the hash from the last query', async () => {
+    const { SHARED_HASH } = await import('./missions/moonDaddy');
+    const e = createEngine();
+    e.getState().rep = 6;
+    markDone(e, 'neon-gym', 'arcade-kingpin');
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    e.dispatch({ type: 'takeJob', id: 'moondaddy' });
+    ['scan', 'connect undercity-mod', 'login modbot BanHammer!', `sql "SELECT handle, pw_hash FROM users WHERE pw_hash = '${SHARED_HASH}'"`, 'disconnect', 'cd cases/moondaddy'].forEach((c) => term(e, c));
+    chat(e, 'crack the shared hash');
+    expect(ghost(e).ran?.[0]).toBe(`hashid ${SHARED_HASH}`);
+    expect(ghost(e).text).toContain('cracked it');
+  });
+});

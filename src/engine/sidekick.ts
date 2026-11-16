@@ -42,7 +42,7 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
 
   // hints
   if (has(t, 'help', 'what next', "what's next", 'whats next', 'hint', 'stuck', 'what now', 'what do i do')) {
-    return { text: hint(s, w) + trustAside(s.ghost), run: [] };
+    return { text: hint(s, w) + aside(s, w), run: [] };
   }
 
   // camera: ghost refuses, it's a trap
@@ -168,7 +168,7 @@ function lookForCreds(w: Internal): SidekickReply {
   };
 }
 
-function hint(s: GameState, w: Internal): string {
+export function hint(s: GameState, w: Internal): string {
   if (!w.scanned) return "scan the network first. type `scan` or tell me to.";
   if (!w.authed.has('sign')) {
     if (w.readNotes) return 'you have the signage login from notes.txt. connect to signage-ctl and log in.';
@@ -212,7 +212,7 @@ function investigationReply(t: string, s: GameState, w: Internal): SidekickReply
   if (has(t, 'evidence', 'notes', 'what do we have', 'what have we', 'so far', 'recap')) {
     return { text: 'here is the case board.', run: ['evidence'], why: 'see what we have before we dig more.' };
   }
-  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) return { text: m.hint(w.found) + trustAside(s.ghost), run: [] };
+  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) return { text: m.hint(w.found) + aside(s, w), run: [] };
   if (has(t, 'scan', 'recon', 'map', 'hosts', 'network')) return { text: 'scanning their side.', run: ['scan -sV'], why: "map what's there and what it runs before touching anything.", explain: 'version scans tell you which software (and which bugs) you are dealing with. defenders run the same scan to keep an inventory.' };
   if (has(t, 'case file', 'brief', 'files', 'look around', 'what did they send', 'cases')) {
     return { text: 'listing what the client sent us.', run: [`ls -la cases/${m.id}`], why: 'start with what the client handed over.' };
@@ -239,4 +239,12 @@ function garageReply(t: string, s: GameState, w: Internal): SidekickReply {
     return { text: 'cage open. stairwell, back where you came in. E at the door.', run: [] };
   }
   return { text: "i'm just in your ear on this one. ask me about the code, the guard, or for a hint.", run: [] };
+}
+
+/** the trust aside rides on the first hint of a job only, so it doesn't nag */
+function aside(s: GameState, w: Internal): string {
+  if (w.asideSaid) return '';
+  const a = trustAside(s.ghost);
+  if (a) w.asideSaid = true;
+  return a;
 }

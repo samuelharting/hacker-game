@@ -133,7 +133,7 @@ export const arcadeKingpin: Investigation = {
   required: ['impossible', 'api', 'who'],
   suspects: ['kev', 'dmitri', 'marco', 'tif'],
   culprit: 'kev',
-  traceInside: 0.55,
+  traceInside: 0.4, // balance: ~20 s per command inside ends near 80%, ~25 s near the edge
   noisy: (line, host) => (host === 'office' && /^cat\b.*admin-api\.log/.test(line) ? 4 : /^crack\b/.test(line) ? 3 : 0),
   payout: 0.6,
   rep: 3,

@@ -52,7 +52,7 @@ export function memoryIntro(m: GhostMemory, jobId: string): string | null {
   const burned = [...m.cases].reverse().find((c) => !c.win && c.id !== jobId);
   if (burned) return `last time we got burned on ${nick(burned.id)}. slower this time.`;
   const last = done.at(-1);
-  if (last && last.id !== jobId) return `after ${nick(last.id)} this should feel familiar.`;
+  if (last && last.id !== jobId) return `last one was ${nick(last.id)}. new job, same rule: look before you touch anything.`;
   return null;
 }
 

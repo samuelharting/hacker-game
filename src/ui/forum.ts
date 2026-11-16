@@ -2,6 +2,15 @@ import type { Action, ForumPost, GameState } from '../contract';
 import { ACHIEVEMENTS, SHOP, TITLES, titleFor } from '../contract';
 import { button, el, icon, type View } from './dom';
 
+/** Why a contract is still locked: the rep gate and/or which story job has to come first. */
+export function lockedWhy(post: ForumPost, s: GameState): string {
+  const need: string[] = [];
+  if (post.minRep !== undefined && s.rep < post.minRep) need.push(`at rep ${post.minRep} (you have ${s.rep})`);
+  const todo = (post.after ?? []).map((id) => s.forum.find((p) => p.id === id)).filter((p): p is ForumPost => !!p && p.status !== 'done');
+  if (todo.length) need.push(`after ${todo.map((p) => p.title.split('//')[0].trim()).join(', ')}`);
+  return need.length ? `unlocks ${need.join(', ')}.` : 'unlocks soon.';
+}
+
 export function createForum(dispatch: (action: Action) => void): View<GameState> {
   const element = el('div', 'forum-view');
   const masthead = el('div', 'forum-masthead');
@@ -94,6 +103,7 @@ export function createForum(dispatch: (action: Action) => void): View<GameState>
       take.disabled = post.status !== 'open';
       take.append(icon(post.status === 'locked' ? 'lock' : post.status === 'done' ? 'check' : 'arrow'));
       detail.append(take);
+      if (post.status === 'locked' && state) detail.append(el('p', 'locked-why', lockedWhy(post, state)));
       if (post.id === 'neon-gym' && post.status === 'taken') {
         const onsite = button('go on site  (walk into the gym)', 'primary-button onsite-button', () => window.dispatchEvent(new Event('undercity:onsite')));
         onsite.append(icon('arrow'));
@@ -125,6 +135,9 @@ export function createForum(dispatch: (action: Action) => void): View<GameState>
   return {
     element,
     update(next) {
+      // the contract you were looking at just closed: go back to the list so the newly opened one shows
+      const was = posts.find((p) => p.id === selected)?.status;
+      if (was === 'taken' && next.forum.find((p) => p.id === selected)?.status === 'done') selected = null;
       posts = next.forum;
       state = next;
       render();
