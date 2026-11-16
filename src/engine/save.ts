@@ -129,7 +129,7 @@ export function applySave(fresh: GameState, d: SaveData): GameState {
       // the contract in progress stays taken (the engine resumes it); a burned one goes back on the board
       if (st === 'done') return { ...p, status: 'done' };
       if (st === 'taken' && d.job?.id === p.id) return { ...p, status: 'taken' };
-      if (st === 'taken' || st === 'open') return { ...p, status: 'open' };
+      // Re-evaluate unfinished contracts against the current build's rep/story gates.
       return p;
     }),
     terminal: [...d.terminal, { kind: 'sys', text: '[save] progress restored.' }],

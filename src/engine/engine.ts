@@ -191,8 +191,10 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
 
   // ---- helpers -------------------------------------------------------
   let capture: string[] | null = null; // collects output while a mission command runs (clue matching)
+  let captureOk = true;
   const out = (text: string, kind: TermLine['kind'] = 'out') => {
     capture?.push(text);
+    if (capture && kind === 'err') captureOk = false;
     s.terminal = [...s.terminal, ...text.split('\n').map((t) => ({ text: t, kind }))].slice(-400);
   };
   const say = (m: ChatMsg) => {
@@ -383,7 +385,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
   /** Every command (and viewer click) during an investigation is checked against the clue list. */
   function checkClues(e: ClueEvent) {
     const m = w.mission;
-    if (!m || s.jobPhase === 'paid' || s.jobPhase === 'burned') return;
+    if (!m || !e.ok || s.jobPhase === 'paid' || s.jobPhase === 'burned') return;
     for (const c of m.clues) {
       if (w.found.has(c.id) || !c.match(e)) continue;
       w.found.add(c.id);
@@ -686,15 +688,20 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
   // ---- terminal ------------------------------------------------------
   function runCommand(raw: string, viaGhost = false): void {
     const m = w.mission;
-    if (!m) return runInner(raw, viaGhost);
-    const host = w.connected?.id ?? null;
-    capture = [];
-    runInner(raw, viaGhost);
-    const text = capture.slice(1).join('\n'); // skip the echoed prompt line
-    capture = null;
-    const noise = w.mission === m ? m.noisy?.(raw.trim(), host) ?? 0 : 0;
-    if (noise) addTrace(noise);
-    checkClues({ line: raw.trim(), out: text, host, ok: true });
+    if (!m) runInner(raw, viaGhost);
+    else {
+      const host = w.connected?.id ?? null;
+      capture = [];
+      captureOk = true;
+      runInner(raw, viaGhost);
+      const text = capture.slice(1).join('\n'); // skip the echoed prompt line
+      capture = null;
+      const noise = w.mission === m ? m.noisy?.(raw.trim(), host) ?? 0 : 0;
+      if (noise) addTrace(noise);
+      checkClues({ line: raw.trim(), out: text, host, ok: captureOk });
+    }
+    // A ghost reply can run several commands in one dispatch; resolve each one's trace first.
+    if (s.trace >= 100 && s.jobPhase !== 'burned' && s.jobPhase !== 'paid') burn();
   }
 
   function runInner(raw: string, viaGhost: boolean): void {
@@ -704,6 +711,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     const [cmd, ...rest] = input.split(/\s+/);
     const arg = rest.join(' ');
     const stages = tokenize(input);
+    if (!stages.length) return out('shell: syntax error (unclosed quote or empty pipe stage)', 'err');
     if (s.jobPhase === 'burned' && !['help', 'clear', 'reset', 'retry', 'tutorial', 'gig', 'shift', 'solve', 'shop', 'buy', 'rep', 'whoami', 'achievements'].includes(cmd)) {
       out('relay is down. you are burned. type `retry`.', 'err');
       return;
@@ -711,6 +719,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     if (w.connected) {
       w.cmdsInside++;
       addTrace(0.6);
+      if (s.trace >= 100) return burn();
     }
 
     // the fake shell toolkit: pipes, or any toolkit verb (game `crack <host>` stays a game verb)

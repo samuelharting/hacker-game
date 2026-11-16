@@ -42,7 +42,8 @@ export function tokenize(line: string): string[][] {
     had = true;
   }
   push();
-  return stages.filter((s) => s.length);
+  // Reject the whole line before any stage executes; do not silently repair syntax.
+  return q || stages.some((s) => !s.length) ? [] : stages;
 }
 
 export function resolve(cwd: string, p: string): string {
@@ -67,6 +68,7 @@ export const isShellCommand = (line: string) => {
 // ------------------------------------------------------------------ runner
 export function runPipeline(line: string, ctx: ShellCtx): ShellResult {
   const stages = tokenize(line);
+  if (!stages.length && line.trim()) return err('shell: syntax error (unclosed quote or empty pipe stage)');
   let input: string | null = null;
   for (const argv of stages) {
     const r = runOne(argv, input, ctx);
@@ -79,20 +81,40 @@ export function runPipeline(line: string, ctx: ShellCtx): ShellResult {
 const err = (msg: string): ShellResult => ({ out: msg, ok: false });
 const ok = (out: string): ShellResult => ({ out, ok: true });
 
-function flags(argv: string[], withValue: string[] = []) {
+function flags(argv: string[], withValue: string[] = [], allowed?: string) {
   const f = new Set<string>();
   const v: Record<string, string> = {};
   const rest: string[] = [];
+  let error: string | null = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (withValue.includes(a)) { v[a] = argv[++i] ?? ''; continue; }
+    if (a === '--') { rest.push(...argv.slice(i + 1)); break; }
+    if (withValue.includes(a)) {
+      v[a] = argv[++i] ?? '';
+      if (!v[a]) error = `option ${a} requires a value`;
+      continue;
+    }
     const glued = withValue.find((w) => a.startsWith(w) && a.length > w.length);
     if (glued) { v[glued] = a.slice(glued.length); continue; }
-    if (/^-[a-zA-Z]+$/.test(a)) { for (const c of a.slice(1)) f.add(c); continue; }
+    if (/^-[a-zA-Z]+$/.test(a)) {
+      for (const c of a.slice(1)) {
+        f.add(c);
+        if (allowed !== undefined && !allowed.includes(c)) error = `unknown option -${c}`;
+      }
+      continue;
+    }
+    if (allowed !== undefined && a.startsWith('-') && a !== '-') error = `unknown option ${a}`;
     rest.push(a);
   }
-  return { f, v, rest };
+  return { f, v, rest, error };
 }
+
+const FLAG_OPTIONS: Record<string, [string, string[]]> = {
+  ls: ['la', []], grep: ['ivcn', []], sort: ['nr', ['-k', '-t']], uniq: ['c', []],
+  head: ['', ['-n']], tail: ['', ['-n']], wc: ['lwc', []], base64: ['d', []],
+  xxd: ['rp', []], strings: ['', ['-n']], find: ['', ['-name']],
+  awk: ['', ['-F']], cut: ['', ['-d', '-f']],
+};
 
 function readFile(ctx: ShellCtx, p: string): VNode | null {
   const path = resolve(ctx.cwd, p);
@@ -116,6 +138,11 @@ const lines = (t: string) => (t === '' ? [] : t.replace(/\n$/, '').split('\n'));
 
 function runOne(argv: string[], input: string | null, ctx: ShellCtx): ShellResult {
   const [cmd, ...args] = argv;
+  if (Object.hasOwn(FLAG_OPTIONS, cmd)) {
+    const [allowed, withValue] = FLAG_OPTIONS[cmd];
+    const { error } = flags(args, withValue, allowed);
+    if (error) return err(`${cmd}: ${error}`);
+  }
   switch (cmd) {
     case 'echo': return ok(args.join(' '));
     case 'pwd': return ok(ctx.cwd);
@@ -204,11 +231,13 @@ function runOne(argv: string[], input: string | null, ctx: ShellCtx): ShellResul
     case 'head':
     case 'tail': {
       const { v, rest } = flags(args, ['-n']);
-      const n = parseInt(v['-n'] ?? '10', 10);
+      const count = v['-n'] ?? '10';
+      if (!/^\d+$/.test(count) || !Number.isSafeInteger(Number(count))) return err(`${cmd}: invalid line count '${count}'`);
+      const n = Number(count);
       const src = textOf(ctx, rest[0], input, cmd);
       if (!src.ok) return src;
       const ls = lines(src.out);
-      return ok((cmd === 'head' ? ls.slice(0, n) : ls.slice(-n)).join('\n'));
+      return ok((cmd === 'head' ? ls.slice(0, n) : n === 0 ? [] : ls.slice(-n)).join('\n'));
     }
     case 'wc': {
       const { f, rest } = flags(args);
@@ -253,11 +282,14 @@ function runOne(argv: string[], input: string | null, ctx: ShellCtx): ShellResul
     }
     case 'strings': {
       const { v, rest } = flags(args, ['-n']);
-      const min = parseInt(v['-n'] ?? '4', 10);
+      const count = v['-n'] ?? '4';
+      if (!/^\d+$/.test(count) || !Number.isSafeInteger(Number(count)) || Number(count) < 1) return err(`strings: invalid minimum length '${count}'`);
+      const min = Number(count);
       if (!rest[0] && input === null) return err('strings: missing file operand');
       const n = rest[0] ? readFile(ctx, rest[0]) : null;
       if (rest[0] && !n) return err(`strings: ${rest[0]}: No such file`);
       const raw = n ? n.content : input!;
+      if (min > raw.length) return ok('');
       const runs = raw.match(new RegExp(`[\\x20-\\x7e]{${min},}`, 'g')) ?? [];
       return ok(runs.join('\n'));
     }
@@ -390,7 +422,7 @@ export function sql(q: string, tables: Record<string, Row[]>): ShellResult {
   const m = q.trim().replace(/;$/, '').match(/^select\s+(.+?)\s+from\s+(\w+)(?:\s+where\s+(.+?))?(?:\s+group\s+by\s+(\w+))?(?:\s+order\s+by\s+(\w+|count\(\*\))(?:\s+(asc|desc))?)?(?:\s+limit\s+(\d+))?$/i);
   if (!m) return err('sql: syntax error (this console supports SELECT ... FROM ... [WHERE] [GROUP BY] [ORDER BY] [LIMIT])');
   const [, colsRaw, table, where, group, order, dir, limit] = m;
-  const rows = tables[table.toLowerCase()];
+  const rows = Object.hasOwn(tables, table.toLowerCase()) ? tables[table.toLowerCase()] : undefined;
   if (!rows) return err(`sql: no such table: ${table}. tables: ${Object.keys(tables).join(', ') || '(none)'}`);
   let res = rows.filter((r) => (where ? evalWhere(where, r) : true));
   const cols = colsRaw.split(',').map((c) => c.trim());
