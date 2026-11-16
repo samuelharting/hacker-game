@@ -798,7 +798,11 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     s.jobPhase = 'inside';
     s.traceRate = insideRate();
     out(`connected to ${h.name} (${h.ip})\n${h.banner}`, 'ok');
-    if (h.connectTrace) {
+    if (h.connectTrace && w.mission) {
+      addTrace(h.connectTrace);
+      out(`!! someone else is logged into ${h.name} right now. they can see you too. trace +${h.connectTrace}`, 'err');
+      say({ from: 'model', text: "heads up, we're not alone on this box. keep it short and targeted." });
+    } else if (h.connectTrace) {
       w.touchedCam = true;
       addTrace(h.connectTrace);
       out(`!! session reported to outside monitoring. trace +${h.connectTrace}`, 'err');

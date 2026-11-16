@@ -83,7 +83,7 @@ describe('viewer in the game', () => {
     expect(e.getState().flags.foundCreds).toBeFalsy();
     chat(e, 'are you sure? that admin panel was on 8080');
     g = lastGhost(e);
-    expect(g.ran).toContain('pcap filter frame contains "pass"');
+    expect(g.ran).toContain('pcap filter frame contains "pass" || frame contains "Authorization"');
     expect(g.ran!.at(-1)).toMatch(/^pcap follow \d+$/);
     expect(e.getState().pcap?.follow).not.toBeNull();
     expect(e.getState().flags.foundCreds).toBe(true);

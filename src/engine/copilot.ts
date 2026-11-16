@@ -82,7 +82,7 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
     const rel = cap.startsWith(`${c.cwd}/`) ? cap.slice(c.cwd.length + 1) : cap;
     if (has(t, 'cred', 'pass', 'login', 'secret', 'key', 'token')) {
       const pk = c.fs[cap].packets ?? [];
-      const good = 'frame contains "pass"';
+      const good = 'frame contains "pass" || frame contains "Authorization"';
       const bad = 'tcp.port == 80'; // the slip: assumes web = port 80, misses the admin panel on 8080
       const hits = filterPackets(pk, good).packets;
       const stream = hits.find((p) => p.stream >= 0)?.stream;
