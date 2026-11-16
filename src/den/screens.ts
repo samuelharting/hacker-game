@@ -70,7 +70,7 @@ function header(ctx: CanvasRenderingContext2D, w: number, label: string, right =
   ctx.fillStyle = BONE;
   ctx.fillRect(0, 0, w, 34);
   ctx.fillStyle = BG;
-  ctx.font = `28px ${PIXEL}`;
+  ctx.font = `34px ${PIXEL}`;
   ctx.textBaseline = 'middle';
   ctx.fillText(`[■] ${label}`, 14, 18);
   if (right) {
@@ -98,9 +98,9 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 
 function drawTerminal(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState, t: number) {
   header(ctx, w, 'TERMINAL', s.handle);
-  ctx.font = `22px ${FONT}`;
+  ctx.font = `26px ${FONT}`;
   ctx.textBaseline = 'alphabetic';
-  const lineH = 28;
+  const lineH = 32;
   const rows: { text: string; color: string }[] = [];
   const colors: Record<string, string> = { in: BONE, out: '#b9b5a6', err: RED, sys: DIM, ok: SAGE, warn: AMBER };
   for (const l of s.terminal.slice(-40)) for (const r of wrap(ctx, l.text, w - 36)) rows.push({ text: r, color: colors[l.kind] ?? BONE });
@@ -121,7 +121,7 @@ function drawTerminal(ctx: CanvasRenderingContext2D, w: number, h: number, s: Ga
 
 function drawChat(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState) {
   header(ctx, w, 'GHOST', 'sidekick');
-  ctx.font = `21px ${FONT}`;
+  ctx.font = `25px ${FONT}`;
   const msgs = s.chat.slice(-6);
   const blocks: { who: string; lines: string[]; color: string }[] = [];
   for (const m of msgs) {
@@ -133,18 +133,18 @@ function drawChat(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameSt
   let y = h - 20;
   for (let i = blocks.length - 1; i >= 0 && y > 60; i--) {
     const b = blocks[i];
-    const bh = b.lines.length * 27 + 34;
+    const bh = b.lines.length * 31 + 36;
     y -= bh;
     ctx.fillStyle = b.who === 'YOU' ? '#141a24' : '#111722';
     ctx.fillRect(18, y, w - 36, bh - 8);
     ctx.fillStyle = b.who === 'GHOST' ? BLUE : DIM;
     ctx.fillRect(18, y, 3, bh - 8);
-    ctx.font = `24px ${PIXEL}`;
+    ctx.font = `29px ${PIXEL}`;
     ctx.fillStyle = b.who === 'GHOST' ? BLUE : DIM;
     ctx.fillText(b.who, 30, y + 22);
-    ctx.font = `21px ${FONT}`;
+    ctx.font = `25px ${FONT}`;
     ctx.fillStyle = b.color;
-    b.lines.forEach((l, j) => ctx.fillText(l, 30, y + 48 + j * 27));
+    b.lines.forEach((l, j) => ctx.fillText(l, 30, y + 52 + j * 31));
   }
 }
 
@@ -152,20 +152,20 @@ function drawBoard(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameS
   header(ctx, w, 'CONTRACTS', `${s.xmr.toFixed(3)} XMR`);
   let y = 72;
   for (const p of s.forum) {
-    ctx.font = `21px ${FONT}`;
+    ctx.font = `25px ${FONT}`;
     ctx.fillStyle = p.status === 'locked' ? DIM : p.status === 'done' ? SAGE : p.status === 'taken' ? AMBER : BONE;
-    const title = p.title.length > 40 ? `${p.title.slice(0, 39)}…` : p.title;
+    const title = p.title.length > 34 ? `${p.title.slice(0, 33)}…` : p.title;
     ctx.fillText(title, 18, y);
-    ctx.font = `17px ${FONT}`;
+    ctx.font = `20px ${FONT}`;
     ctx.fillStyle = DIM;
-    ctx.fillText(`@${p.handle}  ${'●'.repeat(p.difficulty)}  ${p.payoutXmr.toFixed(2)} XMR  ${p.status.toUpperCase()}`, 18, y + 26);
-    y += 64;
+    ctx.fillText(`@${p.handle}  ${'●'.repeat(p.difficulty)}  ${p.payoutXmr.toFixed(2)} XMR  ${p.status.toUpperCase()}`, 18, y + 30);
+    y += 72;
   }
   // trace block
   const ty = h - 120;
   ctx.fillStyle = '#1a2130';
   ctx.fillRect(18, ty, w - 36, 1);
-  ctx.font = `34px ${PIXEL}`;
+  ctx.font = `41px ${PIXEL}`;
   ctx.fillStyle = s.trace > 70 ? RED : s.trace > 40 ? AMBER : BONE;
   ctx.fillText(`TRACE ${String(Math.floor(s.trace)).padStart(2, '0')}%`, 18, ty + 36);
   ctx.textAlign = 'right';
@@ -209,7 +209,7 @@ function drawLaptop(ctx: CanvasRenderingContext2D, w: number, h: number, s: Game
       ctx.lineTo(...b);
       ctx.stroke();
     }
-  ctx.font = `15px ${FONT}`;
+  ctx.font = `18px ${FONT}`;
   for (const n of nodes) {
     const p = pos.get(n.id)!;
     ctx.fillStyle = n.owned ? SAGE : n.kind === 'camera' ? RED : BLUE;

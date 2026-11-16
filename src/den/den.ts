@@ -36,7 +36,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   const hud = document.createElement('div');
   hud.className = 'den-hud';
   hud.innerHTML = `
-    <div class="den-hint"><span>click a screen to use it</span><span><kbd>tab</kbd> desktop</span><span class="den-onsite" hidden><kbd>g</kbd> go on site</span></div>
+    <div class="den-hint"><span><kbd>←</kbd><kbd>→</kbd> look  <kbd>enter</kbd> use  <kbd>alt</kbd>+<kbd>←→</kbd> switch screens</span><span><kbd>tab</kbd> desktop</span><span class="den-onsite" hidden><kbd>g</kbd> go on site</span></div>
     <div class="den-tip" hidden></div>
     <div class="den-fade"></div>
     <div class="den-title" hidden></div>`;
@@ -472,6 +472,59 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     const typing = (e.target as HTMLElement)?.closest?.('input, textarea');
     if (!typing && mode === 'room' && e.key.toLowerCase() === 'g' && state && canGoOnsite(state)) startGym();
   };
+  // ---- arrow-key navigation between monitors ----
+  const order: ScreenId[] = ['map', 'ai', 'terminal', 'forum']; // left to right
+  function aimAt(id: ScreenId) {
+    const s = screens.get(id)!;
+    const d = s.center.clone().sub(SEAT).normalize();
+    targetYaw = Math.atan2(-d.x, -d.z);
+    targetPitch = Math.asin(d.y);
+    hovered = id;
+    const p = s.center.clone().project(camera);
+    tipEl.hidden = false;
+    tipEl.textContent = `${labels[id]}  ·  enter to use  ·  ← → to look`;
+    tipEl.style.left = `${Math.round((p.x * 0.5 + 0.5) * window.innerWidth) - 80}px`;
+    tipEl.style.top = `${Math.round((-p.y * 0.5 + 0.5) * window.innerHeight) + 120}px`;
+  }
+  function step(dir: number) {
+    const cur = order.indexOf(hovered ?? 'terminal');
+    return order[Math.max(0, Math.min(order.length - 1, cur + dir))];
+  }
+  function switchFocus(dir: number) {
+    if (!zoom) return;
+    const cur = (Object.keys(windowFor) as ScreenId[]).find((k) => windowFor[k] === zoom!.id) ?? 'terminal';
+    hovered = cur;
+    const next = step(dir);
+    if (next === cur) return;
+    host.room();
+    const from = camera.position.clone();
+    const fromLook = zoom.toLook.clone();
+    hovered = next;
+    setMode('room');
+    layer.classList.remove('is-hidden');
+    zoomInto(next, windowFor[next]);
+    if (zoom) {
+      zoom.from = from;
+      zoom.fromLook = fromLook;
+    }
+  }
+  const onArrows = (e: KeyboardEvent) => {
+    const typing = (e.target as HTMLElement)?.closest?.('input, textarea');
+    if (mode === 'room' && !typing) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        aimAt(hovered ? step(e.key === 'ArrowLeft' ? -1 : 1) : 'terminal');
+      } else if ((e.key === 'Enter' || e.key === 'ArrowUp' || e.key === ' ') && hovered) {
+        e.preventDefault();
+        zoomInto(hovered, windowFor[hovered]);
+      }
+    } else if (mode === 'focus' && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      switchFocus(e.key === 'ArrowLeft' ? -1 : 1);
+    }
+  };
+  window.addEventListener('keydown', onArrows, true);
+
   const onOnsite = () => startGym();
   const onRoom = () => backToRoom();
   renderer.domElement.addEventListener('mousemove', onMouseMove);
@@ -591,6 +644,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     destroy() {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onArrows, true);
       window.removeEventListener('undercity:onsite', onOnsite);
       window.removeEventListener('undercity:room', onRoom);
       window.removeEventListener('resize', resize);
