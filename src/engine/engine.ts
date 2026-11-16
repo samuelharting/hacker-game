@@ -10,6 +10,7 @@ import { filterPackets, followStream } from './pcap';
 import { neonGuestCapture, pcapNode } from './captures';
 import { resolve, type Packet } from './shell';
 import { INVESTIGATIONS } from './missions';
+import { applySave } from './save';
 import type { ClueEvent, Investigation } from './missions/types';
 import { ENDINGS, parseEnding, type Ending } from './missions/whoSetYouUp';
 import { GARAGE_ID, GARAGE_NOTES, GARAGE_PAYOUT, GARAGE_REP, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE, checkCode, garageDebrief, garagePost } from './missions/garage';
@@ -614,7 +615,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
             'shop / buy <item>    black market upgrades',
             'investigations: evidence (case notes)   accuse <name> (close the case, wrong name = blown)',
             'packet viewer: pcap read <file> | wireshark <file>   pcap filter <expr>   pcap follow <n>   pcap close',
-            'status, whoami, rep, achievements, clear, retry, reset',
+            'status, whoami, rep, achievements, clear, retry, reset (wipe the save, start over)   progress autosaves',
           ].join('\n'),
           'sys',
         );
@@ -625,7 +626,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
       case 'reset':
         s = { ...freshState(), ai: s.ai };
         w = freshInternal();
-        out('new identity loaded.', 'sys');
+        out('new identity loaded. old save wiped.', 'sys');
         return;
       case 'whoami':
       case 'rep':
@@ -1177,6 +1178,12 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         s = { ...freshState(), ai: s.ai };
         w = freshInternal();
         webcamTimer = 0;
+        break;
+      case 'load':
+        s = { ...applySave(freshState(), a.save), ai: s.ai };
+        w = freshInternal();
+        webcamTimer = 0;
+        unlockPosts(); // gates may have moved since the save was written
         break;
     }
     if (s.trace >= 100 && s.jobPhase !== 'burned' && s.jobPhase !== 'paid') burn();

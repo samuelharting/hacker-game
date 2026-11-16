@@ -144,7 +144,25 @@ export type Action =
   | { type: 'chatUser'; input: string } // real-AI path: log the player's message, answer arrives later
   | { type: 'ghostAI'; say: string; why: string; commands: string[]; tokens: number; model?: string }
   | { type: 'ghostFallback'; input: string; reason: string }
+  | { type: 'load'; save: SaveData }
   | { type: 'reset' };
+
+/** Campaign progress kept in localStorage (see src/engine/save.ts). Mid-job state is not saved:
+ *  an unfinished contract goes back on the board on load. */
+export interface SaveData {
+  v: number;
+  at: number; // ms timestamp
+  xmr: number;
+  rep: number;
+  upgrades: string[];
+  achievements: string[];
+  gigsSolved: number;
+  ending: GameState['ending'];
+  forum: Record<string, ForumPost['status']>;
+  flags: Record<string, boolean>; // only the long-lived ones (PERSIST_FLAGS)
+  terminal: TermLine[];
+  chat: ChatMsg[];
+}
 
 export interface Engine {
   getState(): GameState;

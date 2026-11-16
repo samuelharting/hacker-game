@@ -489,3 +489,13 @@ h1, h2, h3, p { margin: 0; }
 /* laptop: flip between network map and packet capture while a capture is open */
 .den-nav .den-lap { top: 20px; right: 18px; height: 40px; padding: 0 14px; font-size: 20px; letter-spacing: 1px; text-transform: uppercase; border-color: #6cc0b4; color: #6cc0b4; }
 .den-nav .den-lap[hidden] { display: none; }
+
+/* boot menu: continue / new game when a save exists */
+.boot-screen[role="dialog"] { cursor: default; }
+.boot-menu { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; width: min(560px, 100%); }
+.boot-option { display: flex; align-items: baseline; gap: 14px; padding: 8px 14px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font-family: var(--pixel); text-align: left; cursor: pointer; }
+.boot-option-name { font-size: 26px; text-transform: uppercase; letter-spacing: 1px; color: var(--bone); min-width: 130px; }
+.boot-option-meta { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--dim); }
+.boot-option.is-picked, .boot-option:hover { border-color: var(--bone); background: rgba(216, 212, 196, 0.07); }
+.boot-option.is-picked .boot-option-name::before { content: '> '; color: var(--blue); }
+.boot-option.is-armed .boot-option-meta { color: #d46a58; }

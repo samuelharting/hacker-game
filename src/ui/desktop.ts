@@ -8,13 +8,13 @@ import { createMap } from './map';
 import { createDebrief } from './debrief';
 import { createPcap } from './pcap';
 import { WindowManager, windowIds, windowMeta } from './windows';
-import { boot } from './boot';
+import { boot, type BootMenu } from './boot';
 import { titleFor } from '../contract';
 import { createSound } from './sound';
 import { createBackdrop } from './backdrop';
 import { createEnding } from './ending';
 
-export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void) {
+export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void, bootMenu?: BootMenu) {
   const desktop = el('main', `desktop${standalone ? ' popout-desktop' : ''}`);
   const topbar = el('header', 'topbar');
   const brand = el('div', 'system-brand');
@@ -106,7 +106,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   }
   manager.focus(standalone ?? 'terminal');
   if (standalone) document.title = `${windowMeta[standalone].title} // undercity`;
-  else boot(root);
+  else boot(root, bootMenu);
 
   let state: GameState | null = null;
   let frame = 0;
