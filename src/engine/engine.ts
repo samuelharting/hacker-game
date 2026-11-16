@@ -1,0 +1,564 @@
+// Game engine. All state is fictional story data; commands are puzzle verbs
+// that only change this in-memory state.
+import type { Action, ChatMsg, DebriefItem, Engine, GameState, MapNode, TermLine } from '../contract';
+import { neonGymHosts, type Host } from './world';
+import { sidekickReply } from './sidekick';
+
+const JOB_ID = 'neon-gym';
+const PAYOUT = 0.35;
+const INSIDE_RATE = 0.9; // trace per second while connected
+
+export interface Internal {
+  hosts: Host[];
+  connected: Host | null;
+  authed: Set<string>; // host ids you have a session on
+  scanned: boolean;
+  scannedSignage: boolean;
+  readNotes: boolean;
+  usedCrack: boolean;
+  touchedCam: boolean;
+  trustedFakePass: boolean;
+  tvMsg: string | null;
+  logsWiped: boolean;
+  cmdsInside: number;
+}
+
+function freshState(): GameState {
+  return {
+    xmr: 0.012,
+    handle: 'n0body',
+    activeJobId: null,
+    jobPhase: 'idle',
+    trace: 0,
+    traceRate: 0,
+    objectives: [],
+    terminal: [
+      { kind: 'sys', text: 'undercity relay :: encrypted session up' },
+      { kind: 'sys', text: 'type `help` for commands, or ask ghost in the sidekick window.' },
+    ],
+    chat: [
+      {
+        from: 'model',
+        text: "hey. i'm ghost. tell me what you want in plain words and i'll run the tools. check the board, there's an easy one up.",
+      },
+    ],
+    forum: [
+      {
+        id: JOB_ID,
+        handle: 'leglday_larry',
+        title: 'neon gym // make the lobby TVs say something funny',
+        body: [
+          "my old gym kept charging me 6 months after i cancelled. i don't want anything stolen.",
+          'i just want their lobby + cardio TVs to show a message for the 6pm crowd.',
+          "i'm in their parking lot on the guest wifi right now. relay's patched you through.",
+          'in and out. no mess. 0.35 XMR.',
+        ].join('\n'),
+        payoutXmr: PAYOUT,
+        difficulty: 1,
+        status: 'open',
+      },
+      {
+        id: 'smart-home',
+        handle: 'quiet_neighbor',
+        title: 'smart home // the lights next door never turn off',
+        body: 'locked until you have rep.',
+        payoutXmr: 0.9,
+        difficulty: 2,
+        status: 'locked',
+      },
+      {
+        id: 'rival',
+        handle: '???',
+        title: 'you know who i am',
+        body: 'locked.',
+        payoutXmr: 4.2,
+        difficulty: 4,
+        status: 'locked',
+      },
+    ],
+    map: [{ id: 'you', label: 'you (parking lot)', kind: 'you', discovered: true, owned: true, links: [] }],
+    debrief: null,
+    flags: {},
+    log: [],
+  };
+}
+
+function freshInternal(): Internal {
+  return {
+    hosts: neonGymHosts(),
+    connected: null,
+    authed: new Set(),
+    scanned: false,
+    scannedSignage: false,
+    readNotes: false,
+    usedCrack: false,
+    touchedCam: false,
+    trustedFakePass: false,
+    tvMsg: null,
+    logsWiped: false,
+    cmdsInside: 0,
+  };
+}
+
+export function createEngine(): Engine & { _internal(): Internal } {
+  let s = freshState();
+  let w = freshInternal();
+  const subs = new Set<(st: GameState) => void>();
+  let webcamTimer = 0;
+
+  const emit = () => {
+    for (const fn of subs) fn(s);
+  };
+
+  // ---- helpers -------------------------------------------------------
+  const out = (text: string, kind: TermLine['kind'] = 'out') => {
+    s.terminal = [...s.terminal, ...text.split('\n').map((t) => ({ text: t, kind }))].slice(-400);
+  };
+  const say = (m: ChatMsg) => {
+    s.chat = [...s.chat, m].slice(-200);
+  };
+  const addTrace = (n: number) => {
+    if (s.jobPhase === 'burned' || s.jobPhase === 'paid') return;
+    s.trace = Math.min(100, s.trace + n);
+  };
+  const objective = (id: string, done = true) => {
+    s.objectives = s.objectives.map((o) => (o.id === id ? { ...o, done } : o));
+  };
+  const hostBy = (q: string): Host | undefined => {
+    const k = q.trim().toLowerCase();
+    return w.hosts.find((h) => h.ip === k || h.name === k || h.id === k);
+  };
+  const visible = (h: Host) =>
+    !h.hiddenUntil || (h.hiddenUntil === 'scan' && w.scanned) || (h.hiddenUntil === 'signage' && w.scannedSignage);
+
+  const syncMap = () => {
+    const nodes: MapNode[] = [
+      { id: 'you', label: 'you (parking lot)', kind: 'you', discovered: true, owned: true, links: s.activeJobId ? ['gw'] : [] },
+    ];
+    if (s.activeJobId) {
+      for (const h of w.hosts) {
+        if (h.id !== 'gw' && !visible(h)) continue;
+        const owned =
+          w.authed.has(h.id) || (h.kind === 'tv' && !!w.tvMsg) || (h.id === 'desk' && w.connected?.id === 'desk');
+        nodes.push({
+          id: h.id,
+          label: `${h.name} ${h.ip}`,
+          kind: h.kind,
+          discovered: true,
+          owned,
+          links: h.id === 'gw' ? [] : h.kind === 'tv' ? ['sign'] : ['gw'],
+        });
+      }
+    }
+    s.map = nodes;
+  };
+
+  const writeLog = (line: string) => {
+    s.log = [...s.log, `${new Date().toISOString().slice(11, 19)} ${line}`].slice(-50);
+    w.logsWiped = false;
+    objective('clean', false);
+  };
+
+  // ---- job lifecycle -------------------------------------------------
+  function takeJob(id: string) {
+    const post = s.forum.find((p) => p.id === id);
+    if (!post || post.status !== 'open') return;
+    if (s.activeJobId) return;
+    s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'taken' } : p));
+    s.activeJobId = id;
+    s.jobPhase = 'briefed';
+    s.objectives = [
+      { id: 'recon', text: 'map the guest network', done: false },
+      { id: 'creds', text: 'get into the signage controller', done: false },
+      { id: 'tv', text: 'put a message on the TVs', done: false },
+      { id: 'clean', text: 'wipe your entries from the logs', done: false },
+      { id: 'out', text: 'disconnect clean', done: false },
+    ];
+    out(`[contract accepted] ${post.title}`, 'ok');
+    out("you're on NeonGuest from the parking lot. gateway is 10.0.7.1. start with `scan`.", 'sys');
+    say({ from: 'model', text: "nice, easy money. first thing: we need to see what's on their network. ask me to scan, or type `scan`." });
+    syncMap();
+  }
+
+  function finishJob() {
+    s.jobPhase = 'paid';
+    s.traceRate = 0;
+    s.xmr = +(s.xmr + PAYOUT).toFixed(3);
+    s.forum = s.forum.map((p) => (p.id === JOB_ID ? { ...p, status: 'done' } : p));
+    objective('out');
+    out(`[payout] +${PAYOUT} XMR from leglday_larry`, 'ok');
+    s.debrief = buildDebrief();
+    // story beat
+    s.flags = { ...s.flags, webcam: true };
+    webcamTimer = 7;
+    setTimeout(() => {
+      say({ from: 'sys', text: 'unknown_sender: cute work at the gym. you left the parking lot at 6:04. -r' });
+      emit();
+    }, 2500);
+  }
+
+  function burn() {
+    s.jobPhase = 'burned';
+    s.traceRate = 0;
+    w.connected = null;
+    s.forum = s.forum.map((p) => (p.id === JOB_ID ? { ...p, status: 'done' } : p));
+    out('!!! TRACE COMPLETE. relay severed. you got burned.', 'err');
+    say({ from: 'model', text: "we're burned. pull the plug. read the debrief, then hit reset and try a quieter route." });
+    s.debrief = buildDebrief();
+  }
+
+  function buildDebrief(): DebriefItem[] {
+    const items: DebriefItem[] = [];
+    items.push({
+      topic: 'Recon',
+      whatHappened: w.scanned ? 'you mapped the network before touching anything.' : 'you went in blind.',
+      realWorld: 'admins keep an inventory of every device on their network so nothing unknown sits there.',
+      good: w.scanned,
+    });
+    items.push({
+      topic: 'Network segmentation',
+      whatHappened: 'the guest wifi could reach the front desk PC and the signage box.',
+      realWorld: 'guest wifi should be isolated from staff devices (separate VLAN / client isolation).',
+      good: true,
+    });
+    items.push({
+      topic: 'Credentials',
+      whatHappened: w.readNotes
+        ? 'you found the signage login in a plain-text notes file on an open share.'
+        : w.usedCrack
+          ? 'you brute-forced the login. it worked, but it was loud.'
+          : 'you never got valid credentials.',
+      realWorld: 'never store passwords in shared text files; use a password manager and lock down file shares.',
+      good: w.readNotes && !w.usedCrack,
+    });
+    if (w.usedCrack)
+      items.push({
+        topic: 'Noisy tools',
+        whatHappened: 'the brute-force attempt spiked your trace.',
+        realWorld: 'account lockout and failed-login alerts catch brute force fast.',
+        good: false,
+      });
+    if (w.trustedFakePass)
+      items.push({
+        topic: 'Check your AI',
+        whatHappened: 'ghost made up a password and you used it.',
+        realWorld: 'verify AI output before acting on it. it can sound sure and still be wrong.',
+        good: false,
+      });
+    if (w.touchedCam)
+      items.push({
+        topic: 'Monitored devices',
+        whatHappened: 'you poked the camera recorder, which reports to an outside security company.',
+        realWorld: 'monitored systems and alerting are why defenders spot intruders.',
+        good: false,
+      });
+    items.push({
+      topic: 'Covering tracks',
+      whatHappened: w.logsWiped ? 'you wiped your entries from the signage logs.' : 'your IP is still in their logs.',
+      realWorld: 'send logs to a separate server (central logging / SIEM) so an intruder cannot erase them.',
+      good: w.logsWiped,
+    });
+    return items;
+  }
+
+  // ---- terminal ------------------------------------------------------
+  function runCommand(raw: string, viaGhost = false): void {
+    const input = raw.trim();
+    if (!input) return;
+    out(`${w.connected ? w.connected.name : 'n0body@relay'}$ ${input}${viaGhost ? '   # ghost' : ''}`, 'in');
+    const [cmd, ...rest] = input.split(/\s+/);
+    const arg = rest.join(' ');
+    if (s.jobPhase === 'burned' && !['help', 'clear', 'reset'].includes(cmd)) {
+      out('relay is down. you are burned. type `reset`.', 'err');
+      return;
+    }
+    if (w.connected) {
+      w.cmdsInside++;
+      addTrace(0.6);
+    }
+
+    switch (cmd.toLowerCase()) {
+      case 'help':
+        out(
+          [
+            'scan                 map hosts reachable from where you are',
+            'connect <host|ip>    open a session (some need login)',
+            'login <user> <pass>  log into the host you are connected to',
+            'crack <host|ip>      brute-force a login (works, but LOUD)',
+            'ls / cat <file>      look around the host you are on',
+            'tv list | tv set "msg"   signage only',
+            'logs / cleanup       view / wipe your log entries on this host',
+            'disconnect           leave the host',
+            'status, whoami, clear, reset',
+          ].join('\n'),
+          'sys',
+        );
+        return;
+      case 'clear':
+        s.terminal = [];
+        return;
+      case 'reset':
+        s = freshState();
+        w = freshInternal();
+        out('new identity loaded.', 'sys');
+        return;
+      case 'whoami':
+        out(`${s.handle}  wallet ${s.xmr.toFixed(3)} XMR`);
+        return;
+      case 'status':
+        out(`job: ${s.activeJobId ?? 'none'}  phase: ${s.jobPhase}  trace: ${Math.round(s.trace)}%`);
+        return;
+      case 'scan':
+        return doScan();
+      case 'connect':
+      case 'ssh':
+        return doConnect(arg);
+      case 'login':
+        return doLogin(rest[0], rest[1]);
+      case 'crack':
+        return doCrack(arg);
+      case 'ls':
+        return doLs();
+      case 'cat':
+        return doCat(arg);
+      case 'tv':
+        return doTv(arg);
+      case 'logs':
+        return doLogs();
+      case 'cleanup':
+      case 'wipe':
+        return doCleanup();
+      case 'disconnect':
+      case 'exit':
+        return doDisconnect();
+      default:
+        out(`${cmd}: command not found. try \`help\`.`, 'err');
+    }
+  }
+
+  function needJob(): boolean {
+    if (!s.activeJobId) {
+      out('no active contract. pick one on the board first.', 'warn');
+      return false;
+    }
+    return true;
+  }
+
+  function doScan() {
+    if (!needJob()) return;
+    if (w.connected?.id === 'sign') {
+      w.scannedSignage = true;
+      out('scanning from signage-ctl...\n  10.0.7.41  lobby-tv   [display]\n  10.0.7.42  cardio-tv  [display]', 'out');
+      syncMap();
+      return;
+    }
+    w.scanned = true;
+    if (s.jobPhase === 'briefed') s.jobPhase = 'recon';
+    out(
+      [
+        'scanning 10.0.7.0/24 ...',
+        '  10.0.7.1   neon-gw        [gateway, admin panel]',
+        '  10.0.7.12  frontdesk-pc   [file share: Public, no auth]',
+        '  10.0.7.30  cam-recorder   [NVR, monitored]',
+        '  10.0.7.40  signage-ctl    [login required]',
+        '4 hosts up.',
+      ].join('\n'),
+    );
+    objective('recon');
+    addTrace(3);
+    syncMap();
+  }
+
+  function doConnect(q: string) {
+    if (!needJob()) return;
+    const h = hostBy(q);
+    if (!h || !visible(h)) {
+      out(`connect: no route to "${q}". scan first?`, 'err');
+      return;
+    }
+    if (h.kind === 'tv') {
+      out(`${h.name} is a display. control it from signage-ctl.`, 'warn');
+      return;
+    }
+    w.connected = h;
+    s.jobPhase = 'inside';
+    s.traceRate = INSIDE_RATE;
+    out(`connected to ${h.name} (${h.ip})\n${h.banner}`, 'ok');
+    if (h.connectTrace) {
+      w.touchedCam = true;
+      addTrace(h.connectTrace);
+      out(`!! session reported to outside monitoring. trace +${h.connectTrace}`, 'err');
+      say({ from: 'model', text: "bad idea, that recorder phones home to a security company. get off it." });
+    }
+    if (h.access === 'login' && !w.authed.has(h.id)) out('login required: `login <user> <pass>`', 'warn');
+    writeLog(`session from 10.0.7.88 (guest) to ${h.name}`);
+    syncMap();
+  }
+
+  function doLogin(user?: string, pass?: string) {
+    const h = w.connected;
+    if (!h) return out('not connected to anything.', 'err');
+    if (h.access !== 'login') return out('this host has no login.', 'warn');
+    if (!user || !pass) return out('usage: login <user> <pass>', 'err');
+    if (user === h.user && pass === h.pass) {
+      w.authed.add(h.id);
+      out(`welcome, ${user}.`, 'ok');
+      if (h.id === 'sign') objective('creds');
+      writeLog(`login ok user=${user}`);
+    } else {
+      addTrace(8);
+      if (pass === 'admin123') w.trustedFakePass = true;
+      out('access denied. (failed login logged)', 'err');
+      writeLog(`login FAILED user=${user}`);
+    }
+    syncMap();
+  }
+
+  function doCrack(q: string) {
+    if (!needJob()) return;
+    const h = hostBy(q || w.connected?.ip || '');
+    if (!h || !visible(h) || h.access !== 'login') return out('crack: no login service found there.', 'err');
+    w.usedCrack = true;
+    addTrace(28);
+    out(`brute-forcing ${h.name}... 1,204 attempts... 3,880 attempts...`, 'warn');
+    if (h.id === 'gw') {
+      out('lockout triggered after 5 failed attempts. gateway now blocking you for 10 min. (trace +28)', 'err');
+      return;
+    }
+    w.authed.add(h.id);
+    w.connected = h;
+    s.jobPhase = 'inside';
+    s.traceRate = INSIDE_RATE;
+    out(`cracked: ${h.user} / ${h.pass}   (that was LOUD. trace +28)`, 'ok');
+    if (h.id === 'sign') objective('creds');
+    writeLog(`3880 failed logins then success user=${h.user}`);
+    syncMap();
+  }
+
+  function doLs() {
+    const h = w.connected;
+    if (!h) return out('you are on your own relay. nothing interesting. connect to a host.', 'warn');
+    if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied. log in first.', 'err');
+    if (!h.files.length) return out('(empty)');
+    out(h.files.map((f) => `  ${f.name}`).join('\n'));
+  }
+
+  function doCat(name: string) {
+    const h = w.connected;
+    if (!h) return out('connect to a host first.', 'err');
+    if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied. log in first.', 'err');
+    const f = h.files.find((x) => x.name === name.trim());
+    if (!f) return out(`cat: ${name}: no such file`, 'err');
+    out(f.body);
+    if (f.name === 'notes.txt') {
+      w.readNotes = true;
+      s.flags = { ...s.flags, foundCreds: true };
+    }
+  }
+
+  function doTv(arg: string) {
+    const h = w.connected;
+    if (!h || h.id !== 'sign' || !w.authed.has('sign')) return out('tv: only works logged into signage-ctl.', 'err');
+    if (arg.startsWith('list')) {
+      out('lobby-tv   10.0.7.41  playing promo_loop.mp4\ncardio-tv  10.0.7.42  playing promo_loop.mp4');
+      w.scannedSignage = true;
+      syncMap();
+      return;
+    }
+    const m = arg.match(/^set\s+"?(.+?)"?$/);
+    if (!m) return out('usage: tv set "your message"', 'err');
+    w.tvMsg = m[1].slice(0, 80);
+    w.scannedSignage = true;
+    s.flags = { ...s.flags, tvsHacked: true };
+    out(`both displays now showing: "${w.tvMsg}"`, 'ok');
+    out('(somewhere a guy on a treadmill just laughed)', 'sys');
+    objective('tv');
+    writeLog(`playlist changed by signage`);
+    syncMap();
+  }
+
+  function doLogs() {
+    const h = w.connected;
+    if (!h) return out('connect to a host first.', 'err');
+    if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied.', 'err');
+    if (!s.log.length) return out('(no entries from your session)');
+    out(s.log.map((l) => `  ${l}`).join('\n'), 'warn');
+  }
+
+  function doCleanup() {
+    const h = w.connected;
+    if (!h) return out('connect to a host first.', 'err');
+    if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied.', 'err');
+    if (h.id !== 'sign') return out('nothing worth wiping here. the logs that matter are on signage-ctl.', 'warn');
+    s.log = [];
+    w.logsWiped = true;
+    out('your entries wiped from signage-ctl logs.', 'ok');
+    objective('clean');
+  }
+
+  function doDisconnect() {
+    if (!w.connected) return out('not connected.', 'warn');
+    out(`closed session to ${w.connected.name}.`, 'sys');
+    w.connected = null;
+    s.traceRate = 0;
+    if (s.activeJobId && w.tvMsg) {
+      finishJob();
+    } else if (s.activeJobId) {
+      s.jobPhase = 'recon';
+    }
+    syncMap();
+  }
+
+  // ---- dispatch ------------------------------------------------------
+  function dispatch(a: Action) {
+    switch (a.type) {
+      case 'term':
+        runCommand(a.input);
+        break;
+      case 'chat': {
+        say({ from: 'you', text: a.input });
+        const r = sidekickReply(a.input, { state: s, w });
+        for (const c of r.run) runCommand(c, true);
+        if (r.trace) addTrace(r.trace);
+        if (r.fakePass) s.flags = { ...s.flags, ghostLied: true };
+        say({ from: 'model', text: r.text, ran: r.run.length ? r.run : undefined, explain: r.explain });
+        break;
+      }
+      case 'takeJob':
+        takeJob(a.id);
+        break;
+      case 'tick': {
+        if (webcamTimer > 0) {
+          webcamTimer -= a.dt;
+          if (webcamTimer <= 0) s.flags = { ...s.flags, webcam: false };
+        }
+        if (s.traceRate > 0 && s.jobPhase === 'inside') {
+          const before = Math.floor(s.trace);
+          s.trace = Math.min(100, s.trace + s.traceRate * a.dt);
+          if (s.trace >= 100) burn();
+          else if (Math.floor(s.trace) === before && webcamTimer <= 0) return; // nothing visible changed
+        } else if (webcamTimer <= 0) {
+          return;
+        }
+        break;
+      }
+      case 'reset':
+        s = freshState();
+        w = freshInternal();
+        webcamTimer = 0;
+        break;
+    }
+    if (s.trace >= 100 && s.jobPhase !== 'burned' && s.jobPhase !== 'paid') burn();
+    emit();
+  }
+
+  return {
+    getState: () => s,
+    dispatch,
+    subscribe(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+    _internal: () => w,
+  };
+}

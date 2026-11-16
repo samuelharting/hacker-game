@@ -1,0 +1,164 @@
+// "ghost", the in-game AI sidekick. Simulated with keyword intent matching.
+// It turns plain requests into in-game puzzle commands, and it is a character:
+// vague asks make it pick the wrong (loud) tool, and it will make things up.
+import type { GameState } from '../contract';
+import type { Internal } from './engine';
+
+export interface SidekickReply {
+  text: string;
+  run: string[];
+  explain?: string;
+  trace?: number;
+  fakePass?: boolean;
+}
+
+const has = (t: string, ...words: string[]) => words.some((x) => t.includes(x));
+
+export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal }): SidekickReply {
+  const t = raw.toLowerCase();
+  const { state: s, w } = ctx;
+  const onSign = w.connected?.id === 'sign';
+  const signAuthed = w.authed.has('sign');
+  const quoted = raw.match(/["“](.+?)["”]/)?.[1];
+
+  if (!s.activeJobId) {
+    if (s.jobPhase === 'paid') return { text: "that's all for tonight. lay low. more contracts unlock as your rep grows.", run: [] };
+    return { text: 'no contract yet. open the board and take the neon gym job, it\'s an easy first one.', run: [] };
+  }
+  if (s.jobPhase === 'burned') return { text: "we're burned. type `reset` and let's do it quieter.", run: [] };
+
+  // hints
+  if (has(t, 'help', 'what next', "what's next", 'whats next', 'hint', 'stuck', 'what now', 'what do i do')) {
+    return { text: hint(s, w), run: [] };
+  }
+
+  // camera: ghost refuses, it's a trap
+  if (has(t, 'camera', 'cam', 'nvr', 'recorder')) {
+    return {
+      text: "nope. that recorder reports to an outside security company. touching it lights us up. stay off it.",
+      run: [],
+      explain: 'monitored devices send alerts somewhere else. defenders love them for exactly this reason.',
+    };
+  }
+
+  // leave
+  if (has(t, 'disconnect', 'leave', 'get out', 'bail', 'log off', 'logout', 'exit')) {
+    const warn = !w.logsWiped && s.log.length ? " heads up, our entries are still in the signage logs." : '';
+    return { text: `closing the session.${warn}`, run: ['disconnect'] };
+  }
+
+  // logs
+  if (has(t, 'logs', 'the log', 'track', 'wipe', 'clean', 'cover') && !has(t, 'login', 'log in')) {
+    if (!signAuthed) return { text: "the logs that matter are on signage-ctl and we're not in there yet.", run: [] };
+    const run = onSign ? ['logs', 'cleanup'] : ['connect signage-ctl', 'logs', 'cleanup'];
+    return {
+      text: 'wiped our lines from the signage box.',
+      run,
+      explain: 'logs are how defenders reconstruct what happened. real orgs ship logs to a separate server so an intruder can\'t erase them.',
+    };
+  }
+
+  // tvs
+  if (has(t, 'tv', 'screen', 'display', 'message', 'sign')) {
+    if (signAuthed && !has(t, 'crack', 'brute', 'password', 'login', 'log in')) {
+      const msg = quoted ?? 'LARRY CANCELLED IN MARCH. STOP BILLING LARRY.';
+      const run = onSign ? [] : ['connect signage-ctl'];
+      run.push('tv list', `tv set "${msg}"`);
+      return {
+        text: quoted ? 'done. both screens.' : "you didn't give me a message so i went with larry's vibe. both screens.",
+        run,
+        explain: 'signage boxes are often set up once and forgotten: default-ish passwords, no updates, reachable from guest wifi.',
+      };
+    }
+    if (has(t, 'crack', 'brute', 'force')) {
+      return {
+        text: 'brute forcing signage-ctl. this is going to be loud.',
+        run: ['crack signage-ctl'],
+        explain: 'brute force = trying thousands of passwords. it works on weak logins, but failed-login alerts and lockouts catch it fast.',
+      };
+    }
+    if (w.readNotes) {
+      return {
+        text: 'using the login from the front desk notes.',
+        run: [...(onSign ? [] : ['connect signage-ctl']), 'login signage Pump1tUp!'],
+        explain: 'plain-text passwords in a shared file are a gift. this is why staff use a password manager.',
+      };
+    }
+    if (!w.scanned) return { text: "we don't even know where the signage box is yet. let me scan first.", run: ['scan'] };
+    return {
+      text: "signage-ctl wants a login and we don't have one. we can brute force it (loud) or look for creds somewhere quieter. your call.",
+      run: [],
+    };
+  }
+
+  // asking for a password directly: ghost makes one up if it doesn't know
+  if (has(t, 'password', 'creds', 'credential', 'login', 'log in')) {
+    if (has(t, 'find', 'look', 'search', 'files', 'desk', 'share', 'notes')) {
+      return lookForCreds(w);
+    }
+    if (w.readNotes) {
+      return { text: 'signage-ctl is user `signage`, pass `Pump1tUp!`. it was in notes.txt on the front desk pc.', run: [] };
+    }
+    return {
+      text: "pretty sure it's `admin` / `admin123`. that's what these signage boxes ship with.",
+      run: [],
+      fakePass: true,
+    };
+  }
+
+  // look around / files
+  if (has(t, 'front desk', 'frontdesk', 'desk', 'files', 'share', 'notes', 'look around', 'snoop')) {
+    return lookForCreds(w);
+  }
+
+  // recon
+  if (has(t, 'scan', 'recon', 'map', "what's on", 'whats on', 'network', 'devices', 'hosts')) {
+    return {
+      text: onSign ? 'scanning from inside the signage box.' : 'scanning their guest network.',
+      run: ['scan'],
+      explain: 'recon first. you can\'t attack what you haven\'t found, and defenders do the same scan to know what they own.',
+    };
+  }
+
+  // vague "hack it"
+  if (has(t, 'hack', 'get in', 'break in', 'way in', 'do it', 'pwn', 'own it')) {
+    if (!w.scanned) {
+      return { text: "in where? i don't know what's there yet. scanning first.", run: ['scan'] };
+    }
+    if (w.readNotes) {
+      return {
+        text: 'going for signage-ctl with the creds we found.',
+        run: [...(onSign ? [] : ['connect signage-ctl']), 'login signage Pump1tUp!'],
+      };
+    }
+    return {
+      text: "you said get in, didn't say where. i went at the gateway admin panel. ...that tripped a lockout. my bad.",
+      run: ['crack neon-gw'],
+      explain: 'vague asks = the AI guesses. it hit the most obvious target, which is also the most watched one. tell it what and where.',
+    };
+  }
+
+  return { text: "not sure what you want. tell me what to do and where, like 'scan the network' or 'check the front desk files'.", run: [] };
+}
+
+function lookForCreds(w: Internal): SidekickReply {
+  if (!w.scanned) return { text: "don't know what's on the network yet. scanning first.", run: ['scan'] };
+  const run = w.connected?.id === 'desk' ? [] : ['connect frontdesk-pc'];
+  run.push('ls', 'cat notes.txt');
+  return {
+    text: 'front desk share is wide open. found a notes file with the signage login in it. lol.',
+    run,
+    explain: 'open file shares + passwords in text files = the most common way in. no hacking needed, just reading.',
+  };
+}
+
+function hint(s: GameState, w: Internal): string {
+  if (!w.scanned) return "scan the network first. type `scan` or tell me to.";
+  if (!w.authed.has('sign')) {
+    if (w.readNotes) return 'you have the signage login from notes.txt. connect to signage-ctl and log in.';
+    return 'the signage box needs a login. quiet way: check the front desk pc\'s open share. loud way: crack it.';
+  }
+  if (!s.flags.tvsHacked) return 'you\'re in signage-ctl. put something on the tvs: `tv set "msg"`.';
+  if (!w.logsWiped) return 'tvs are done. wipe our entries on signage-ctl (`cleanup`) before we leave.';
+  return 'all clean. `disconnect` and get paid.';
+}

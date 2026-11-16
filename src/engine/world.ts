@@ -1,0 +1,121 @@
+// Fictional in-memory world for the first contract: Neon Gym.
+// Every host, file and person here is made up story data.
+
+export interface VFile {
+  name: string;
+  body: string;
+}
+
+export interface Host {
+  ip: string;
+  id: string; // map node id
+  name: string;
+  kind: 'router' | 'device' | 'server' | 'tv' | 'camera';
+  // how you get a shell on it
+  access: 'open' | 'login' | 'none';
+  user?: string;
+  pass?: string;
+  files: VFile[];
+  // shown when you connect
+  banner: string;
+  // extra trace added the moment you connect (monitored boxes)
+  connectTrace?: number;
+  // hidden until a scan from a host that can see it
+  hiddenUntil?: 'scan' | 'signage';
+}
+
+export function neonGymHosts(): Host[] {
+  return [
+    {
+      ip: '10.0.7.1',
+      id: 'gw',
+      name: 'neon-gw',
+      kind: 'router',
+      access: 'login',
+      user: 'admin',
+      pass: 'Ne0nGym!2024',
+      files: [],
+      banner: 'NeonGym Guest Gateway v2.1 - authorized staff only',
+    },
+    {
+      ip: '10.0.7.12',
+      id: 'desk',
+      name: 'frontdesk-pc',
+      kind: 'device',
+      access: 'open',
+      files: [
+        {
+          name: 'shift_schedule.txt',
+          body: [
+            'MON  open: Dana   close: Marcus',
+            'TUE  open: Dana   close: Priya',
+            'WED  open: Tyler  close: Marcus',
+            '** Tyler pls stop leaving the TV remote in the smoothie fridge **',
+          ].join('\n'),
+        },
+        {
+          name: 'notes.txt',
+          body: [
+            'reminders for new front desk staff:',
+            '- wifi for guests is NeonGuest / no password',
+            '- if the lobby TVs freeze, log into the signage box',
+            '    host: signage-ctl   user: signage   pass: Pump1tUp!',
+            '- do NOT unplug the camera recorder, security co. gets an alert',
+            '- smoothie machine code is 0451',
+          ].join('\n'),
+        },
+        {
+          name: 'members_export.csv',
+          body: '[members_export.csv] 2,114 rows - not part of your contract. ghost: "leave it, that\'s how people get burned."',
+        },
+      ],
+      banner: 'frontdesk-pc: shared folder "Public" mounted read-only (no password)',
+      hiddenUntil: 'scan',
+    },
+    {
+      ip: '10.0.7.30',
+      id: 'cam',
+      name: 'cam-recorder',
+      kind: 'camera',
+      access: 'none',
+      files: [],
+      banner: 'NVR-4000 :: session logged and forwarded to SecureWatch monitoring',
+      connectTrace: 18,
+      hiddenUntil: 'scan',
+    },
+    {
+      ip: '10.0.7.40',
+      id: 'sign',
+      name: 'signage-ctl',
+      kind: 'server',
+      access: 'login',
+      user: 'signage',
+      pass: 'Pump1tUp!',
+      files: [
+        { name: 'playlist.cfg', body: 'lobby-tv:  promo_loop.mp4\ncardio-tv: promo_loop.mp4\nticker:    "NEW YEAR NEW YOU - 20% OFF PERSONAL TRAINING"' },
+      ],
+      banner: 'SignageCtl 3.4 :: 2 displays online',
+      hiddenUntil: 'scan',
+    },
+    {
+      ip: '10.0.7.41',
+      id: 'tv1',
+      name: 'lobby-tv',
+      kind: 'tv',
+      access: 'none',
+      files: [],
+      banner: 'display only',
+      hiddenUntil: 'signage',
+    },
+    {
+      ip: '10.0.7.42',
+      id: 'tv2',
+      name: 'cardio-tv',
+      kind: 'tv',
+      access: 'none',
+      files: [],
+      banner: 'display only',
+      hiddenUntil: 'signage',
+    },
+  ];
+}

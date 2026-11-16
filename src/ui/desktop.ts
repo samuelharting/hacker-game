@@ -1,0 +1,146 @@
+import type { Action, GameState, WindowId } from '../contract';
+import { button, el, type View } from './dom';
+import { createTerminal } from './terminal';
+import { createChat } from './chat';
+import { createForum } from './forum';
+import { createTrace } from './trace';
+import { createMap } from './map';
+import { createDebrief } from './debrief';
+import { WindowManager, windowIds, windowMeta } from './windows';
+import { boot } from './boot';
+
+export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void) {
+  const desktop = el('main', `desktop${standalone ? ' popout-desktop' : ''}`);
+  const topbar = el('header', 'topbar');
+  const brand = el('div', 'system-brand');
+  brand.append(el('span', 'brand-mark', 'u_'), el('span', '', 'undercity'), el('span', 'system-version', 'OS / 0.9.7'));
+  const user = el('span', 'topbar-user');
+  const balance = el('span', 'wallet');
+  balance.setAttribute('aria-label', 'Wallet balance');
+  const clock = el('time', 'clock');
+  const tray = el('div', 'system-tray');
+  const camera = el('span', 'camera-led');
+  camera.title = 'Webcam inactive';
+  const relay = el('span', 'relay-status', '● RELAY ONLINE');
+  tray.append(relay, el('span', 'tray-divider'), camera, el('span', 'camera-label', 'CAM'), clock);
+  const account = el('div', 'account-info');
+  account.append(user, el('span', 'tray-divider'), balance);
+  topbar.append(brand, account, tray);
+
+  const heading = el('div', 'desktop-heading');
+  const headingLeft = el('div');
+  headingLeft.append(el('span', 'micro-label', 'PRIVATE WORKSPACE / ENCRYPTED SESSION'), el('h1', '', 'Welcome to the undercity.'));
+  const headingRight = el('div', 'session-info');
+  headingRight.append(el('span', 'session-symbol', '⌁'), el('span', '', 'STAY SMALL. STAY QUIET.'), el('span', 'dim', '127.0.0.1 / local simulation'));
+  heading.append(headingLeft, headingRight);
+  const workspace = el('div', 'workspace');
+  const taskbar = el('footer', 'taskbar');
+  const launcher = button('u_', 'dock-launcher', () => manager.open('terminal'));
+  launcher.title = 'Open terminal';
+  launcher.setAttribute('aria-label', 'Open terminal');
+  const dock = el('nav', 'dock');
+  dock.setAttribute('aria-label', 'Desktop windows');
+  const taskbarRight = el('div', 'taskbar-right');
+  taskbarRight.append(el('span', 'connection-dot'), el('span', '', 'LOCAL SESSION'), el('span', 'dim', '01'));
+  taskbar.append(launcher, dock, taskbarRight);
+  const statusbar = el('div', 'desktop-status');
+  statusbar.append(el('span', '', 'ALL CONNECTIONS ARE FICTIONAL'), el('span', '', 'YOUR MACHINE. YOUR CONSEQUENCES.'));
+  const toast = el('div', 'toast');
+  toast.setAttribute('role', 'status');
+  toast.hidden = true;
+  const disconnected = el('div', 'disconnected-banner');
+  disconnected.hidden = true;
+  disconnected.append(el('span', '', 'Waiting for the main desktop. This window reconnects automatically.'), button('open desktop ↗', 'text-button', () => {
+    const url = new URL(location.href);
+    url.search = '';
+    window.open(url, '_blank');
+  }));
+  desktop.append(topbar, heading, workspace, statusbar, taskbar, disconnected, toast, el('div', 'crt-overlay'), el('div', 'danger-vignette'));
+  root.append(desktop);
+  const manager = new WindowManager(workspace, dock, popout, standalone);
+  const factories: Record<WindowId, () => View<GameState>> = {
+    terminal: () => createTerminal(dispatch),
+    ai: () => createChat(dispatch),
+    forum: () => createForum(dispatch),
+    trace: createTrace,
+    map: createMap,
+    debrief: () => createDebrief(() => manager.minimize('debrief')),
+  };
+  const views = new Map<WindowId, View<GameState>>();
+  for (const id of standalone ? [standalone] : windowIds) {
+    const view = factories[id]();
+    views.set(id, view);
+    manager.add(id, view.element, () => view.show?.());
+  }
+  manager.focus(standalone ?? 'terminal');
+  if (standalone) document.title = `${windowMeta[standalone].title} // undercity`;
+  else boot(root);
+
+  let state: GameState | null = null;
+  let frame = 0;
+  let debriefKey: string | null = null;
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  const keys = new Map<WindowId, string>();
+  const selectors: Record<WindowId, (s: GameState) => unknown> = {
+    terminal: s => s.terminal,
+    ai: s => [s.chat, s.flags.aiOffline, s.flags.ghostOffline],
+    forum: s => s.forum,
+    trace: s => [Math.floor(s.trace * 10), s.traceRate, s.jobPhase, s.objectives],
+    map: s => s.map,
+    debrief: s => [s.debrief, s.jobPhase],
+  };
+  function render(): void {
+    frame = 0;
+    if (!state) return;
+    const s = state;
+    const handle = s.handle.startsWith('@') ? s.handle : `@${s.handle}`;
+    if (user.textContent !== handle) user.textContent = handle;
+    const amount = `${s.xmr.toFixed(3)} XMR`;
+    if (balance.textContent !== amount) balance.textContent = amount;
+    camera.classList.toggle('is-recording', s.flags.webcam === true);
+    camera.title = s.flags.webcam ? 'Webcam activity detected' : 'Webcam inactive';
+    camera.setAttribute('aria-label', camera.title);
+    desktop.classList.toggle('desktop-critical', s.trace > 85);
+    for (const [id, view] of views) {
+      const key = JSON.stringify(selectors[id](s));
+      if (keys.get(id) === key) continue;
+      keys.set(id, key);
+      view.update(s);
+    }
+    const nextDebrief = s.debrief === null ? null : JSON.stringify(s.debrief);
+    if (nextDebrief !== null && nextDebrief !== debriefKey) manager.open('debrief');
+    debriefKey = nextDebrief;
+  }
+  function updateClock(): void {
+    const now = new Date();
+    clock.textContent = now.toLocaleTimeString('en-GB', { hour12: false });
+    clock.dateTime = now.toISOString();
+  }
+  updateClock();
+  const clockTimer = setInterval(updateClock, 1000);
+  return {
+    state(next: GameState) {
+      state = next;
+      if (!frame) frame = requestAnimationFrame(render);
+    },
+    popped(ids: WindowId[]) { manager.setPopped(ids); },
+    connection(connected: boolean) {
+      disconnected.hidden = connected || !standalone;
+      relay.textContent = connected ? '● RELAY ONLINE' : '○ RELAY OFFLINE';
+      desktop.classList.toggle('is-disconnected', !connected);
+    },
+    notify(message: string) {
+      toast.textContent = message;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
+    },
+    destroy() {
+      cancelAnimationFrame(frame);
+      clearInterval(clockTimer);
+      clearTimeout(toastTimer);
+      views.forEach(view => view.destroy?.());
+      manager.destroy();
+    },
+  };
+}

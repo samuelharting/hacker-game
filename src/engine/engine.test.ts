@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { createEngine } from './engine';
+
+const term = (e: ReturnType<typeof createEngine>, input: string) => e.dispatch({ type: 'term', input });
+const chat = (e: ReturnType<typeof createEngine>, input: string) => e.dispatch({ type: 'chat', input });
+
+describe('neon gym job', () => {
+  it('quiet route by hand pays out with a clean debrief', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    term(e, 'scan');
+    term(e, 'connect 10.0.7.12');
+    term(e, 'cat notes.txt');
+    term(e, 'connect signage-ctl');
+    term(e, 'login signage Pump1tUp!');
+    term(e, 'tv set "hello 6pm crowd"');
+    term(e, 'cleanup');
+    term(e, 'disconnect');
+    const s = e.getState();
+    expect(s.jobPhase).toBe('paid');
+    expect(s.xmr).toBeCloseTo(0.362);
+    expect(s.objectives.every((o) => o.done)).toBe(true);
+    expect(s.debrief?.find((d) => d.topic === 'Covering tracks')?.good).toBe(true);
+    expect(s.trace).toBeLessThan(30);
+  });
+
+  it('ghost can do the whole job from chat', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    chat(e, 'scan the network');
+    chat(e, 'check the front desk files for creds');
+    chat(e, 'log into the signage box');
+    chat(e, 'put "LEG DAY IS MANDATORY" on the tvs');
+    chat(e, 'wipe our logs');
+    chat(e, 'disconnect');
+    const s = e.getState();
+    expect(s.jobPhase).toBe('paid');
+    expect(s.flags.tvsHacked).toBe(true);
+  });
+
+  it('vague ask makes ghost use the loud tool', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    chat(e, 'scan');
+    const before = e.getState().trace;
+    chat(e, 'hack it');
+    expect(e.getState().trace).toBeGreaterThan(before + 20);
+  });
+
+  it('trace fills while inside and burns you', () => {
+    const e = createEngine();
+    e.dispatch({ type: 'takeJob', id: 'neon-gym' });
+    term(e, 'scan');
+    term(e, 'connect frontdesk-pc');
+    for (let i = 0; i < 2000; i++) e.dispatch({ type: 'tick', dt: 0.1 });
+    expect(e.getState().jobPhase).toBe('burned');
+    expect(e.getState().debrief).not.toBeNull();
+  });
+});
