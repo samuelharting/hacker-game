@@ -470,3 +470,18 @@ h1, h2, h3, p { margin: 0; }
 .dock-app.is-focused::before { color: #0b0e14; }
 .den-layer.is-focus .den-hint, .den-layer.is-focus .den-tip { display: none; }
 .den-nav[data-mode="focus"] .den-use, .desktop.view-focus .resize-grip { display: none; }
+
+/* ===================== finale ending card ===================== */
+.ending-screen { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(4,5,8,0.88); animation: ending-in 1.2s ease both; padding: 16px; }
+.ending-screen[hidden], .ending-tag[hidden] { display: none; }
+.ending-inner { max-width: 760px; text-align: left; color: var(--bone); }
+.ending-inner h1 { font-family: var(--pixel); font-size: clamp(64px, 10vw, 132px); line-height: 0.9; margin: 10px 0 26px; letter-spacing: 4px; }
+.ending-screen[data-ending='expose'] h1 { color: #f0c64a; text-shadow: 0 0 30px rgba(240,198,74,0.35); }
+.ending-screen[data-ending='dark'] h1 { color: #6f7376; }
+.ending-screen[data-ending='flip'] h1 { color: #7fa3dc; text-shadow: 0 0 30px rgba(127,163,220,0.35); }
+.ending-inner p { font-size: 19px; line-height: 1.55; margin: 0 0 12px; color: var(--text); }
+.ending-sub { margin-top: 22px; font-family: var(--pixel); font-size: 30px; color: var(--text-2); }
+.ending-actions { display: flex; gap: 14px; margin-top: 28px; flex-wrap: wrap; }
+.ending-tag { position: fixed; right: 18px; bottom: 18px; z-index: 8000; font-family: var(--pixel); font-size: 22px; padding: 6px 14px; background: rgba(11,14,20,0.8); color: var(--bone); border: 1px solid var(--line-2); cursor: pointer; }
+@keyframes ending-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ending-screen { animation: none; } }

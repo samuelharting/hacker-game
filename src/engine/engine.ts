@@ -11,6 +11,7 @@ import { neonGuestCapture, pcapNode } from './captures';
 import { resolve, type Packet } from './shell';
 import { INVESTIGATIONS } from './missions';
 import type { ClueEvent, Investigation } from './missions/types';
+import { ENDINGS, parseEnding, type Ending } from './missions/whoSetYouUp';
 import { GARAGE_ID, GARAGE_NOTES, GARAGE_PAYOUT, GARAGE_REP, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE, checkCode, garageDebrief, garagePost } from './missions/garage';
 
 /** Verbs the real-model ghost may run. Every pipe stage is checked. No reset/buy/tv/cleanup/accuse. */
@@ -98,15 +99,6 @@ function freshState(): GameState {
       },
       ...INVESTIGATIONS.map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
       { id: GARAGE_ID, ...garagePost, status: 'locked' as const },
-      {
-        id: 'rival',
-        handle: '???',
-        title: 'you know who i am',
-        body: 'locked.',
-        payoutXmr: 4.2,
-        difficulty: 4,
-        status: 'locked',
-      },
     ],
     map: [{ id: 'you', label: 'you (parking lot)', kind: 'you', discovered: true, owned: true, links: [] }],
     debrief: null,
@@ -119,6 +111,7 @@ function freshState(): GameState {
     gigsSolved: 0,
     event: null,
     pcap: null,
+    ending: null,
     ai: { mode: 'sim', configured: null, model: 'deepseek/deepseek-chat', tokens: 0, requests: 0, cap: 30, pending: false },
   };
 }
@@ -397,6 +390,15 @@ export function createEngine(): Engine & { _internal(): Internal } {
     if (who === m.culprit) {
       objective('accuse');
       for (const l of m.winText) out(l, 'ok');
+      if (m.endings) {
+        s.flags = { ...s.flags, chooseEnding: true };
+        s.jobPhase = 'exfil';
+        s.traceRate = 0;
+        w.connected = null;
+        s.objectives = [...s.objectives, { id: 'ending', text: 'choose: expose / go dark / flip', done: false }];
+        say({ from: 'model', text: "we got him. your call now. expose, go dark, or flip. whatever you pick, i'm with you." });
+        return;
+      }
       return finishJob();
     }
     for (const l of m.wrongText(who)) out(l, 'err');
@@ -404,12 +406,22 @@ export function createEngine(): Engine & { _internal(): Internal } {
     burn(true);
   }
 
+  function doEnding(kind: Ending) {
+    if (!s.flags.chooseEnding || !w.mission?.endings) return out('nothing to choose yet.', 'warn');
+    s.ending = kind;
+    s.flags = { ...s.flags, chooseEnding: false };
+    objective('ending');
+    out(`[ending] ${ENDINGS[kind].title}`, 'ok');
+    for (const l of ENDINGS[kind].lines) out(l, 'sys');
+    finishJob();
+  }
+
   function finishJob() {
     const m = w.mission;
     const id = s.activeJobId;
     const post = s.forum.find((p) => p.id === id);
     const g = w.garage;
-    const pay = m ? m.payout : g ? GARAGE_PAYOUT : PAYOUT;
+    const pay = m ? (m.endings && s.ending ? ENDINGS[s.ending].payout : m.payout) : g ? GARAGE_PAYOUT : PAYOUT;
     s.jobPhase = 'paid';
     s.traceRate = 0;
     w.connected = null;
@@ -433,6 +445,11 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.event = null;
     s.pcap = null; // give the right CRT back to the contract board
     s.debrief = m ? m.debrief({ found: w.found, win: true, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : g ? garageDebrief({ ...g, win: true }) : buildDebrief();
+    if (m?.endings && s.ending) {
+      s.debrief = [...s.debrief, { ...ENDINGS[s.ending].lesson, good: true }];
+      if (s.ending === 'expose') s.rep = Math.max(s.rep, 20);
+      say({ from: 'model', text: s.ending === 'dark' ? '...' : s.ending === 'flip' ? 'blue team, huh. i can work with that.' : 'legend. told you.' });
+    }
     unlockPosts();
     if (m || g) return;
     // story beat
@@ -559,6 +576,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
 
     // the fake shell toolkit: pipes, or any toolkit verb (game `crack <host>` stays a game verb)
     const lc = cmd.toLowerCase();
+    const ending = s.flags.chooseEnding ? parseEnding(lc, rest.join(' ')) : null;
+    if (ending) return doEnding(ending);
     const crackHash = lc === 'crack' && rest.length >= 2;
     if (stages.length > 1 || (SHELL_COMMANDS.has(lc) && (lc !== 'crack' || crackHash))) {
       if (stages.some((st) => !SHELL_COMMANDS.has(st[0]))) {

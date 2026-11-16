@@ -13,7 +13,7 @@ After the gym job, missions are **investigations**. The client is the owner or t
 | 4 | Dead Air (built) | dj_static (station) | `pcap read`/`follow` to find the rogue stream source, then trace it to a config with a decoded key | secrets in configs, change control |
 | 5 | Festival Glitch: the light rig glitches before the drop | glowstick_gang (crew) | `find`/`strings` across controller files to spot the misconfigured unit and the default creds left on it, before showtime | default creds on stage/OT gear |
 | 6 | Parking Garage (on-site 3D, built) | late_night_lena | deduce the keypad code from clues and avoid the guard's flashlight | physical security |
-| 7 | Who Set You Up (finale) | you | investigate your own case: logs, captures, hashes and DB records across every earlier job, leading to the client who framed you. Endings: Expose / Go dark / Flip | incident response |
+| 7 | Who Set You Up (finale, built) | you | investigate your own case: logs, captures, hashes and DB records across every earlier job, leading to the client who framed you. Endings: Expose / Go dark / Flip | incident response |
 
 Parked for later: break-in style jobs and the prompt-injection job.
 

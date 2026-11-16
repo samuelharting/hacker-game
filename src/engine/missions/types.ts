@@ -22,6 +22,8 @@ export interface Clue {
 
 export interface Investigation {
   id: string;
+  /** finale: a correct accusation opens the ending choice instead of closing the case */
+  endings?: boolean;
   post: Omit<ForumPost, 'status' | 'id'> & { minRep: number };
   /** terminal lines when you take the job */
   intro: string[];

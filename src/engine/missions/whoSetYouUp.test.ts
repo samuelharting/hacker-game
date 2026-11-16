@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { createEngine } from '../engine';
+import { FRAME_HASH, FRAME_PW } from './whoSetYouUp';
+
+type E = ReturnType<typeof createEngine>;
+const term = (e: E, input: string) => e.dispatch({ type: 'term', input });
+const lastLines = (e: E, n = 30) => e.getState().terminal.slice(-n).map((l) => l.text).join('\n');
+
+function start(): E {
+  const e = createEngine();
+  e.getState().rep = 15;
+  term(e, 'gig');
+  term(e, `solve ${e.getState().gig!.plain}`);
+  expect(e.getState().forum.find((p) => p.id === 'who-set-you-up')!.status).toBe('open');
+  e.dispatch({ type: 'takeJob', id: 'who-set-you-up' });
+  return e;
+}
+
+/** the full investigation, ending at the choice */
+function solved(): E {
+  const e = start();
+  term(e, 'grep legday cases/who-set-you-up/relay-auth.log');
+  expect(lastLines(e)).toContain('[evidence] the 02:11 login');
+  term(e, 'pcap read cases/who-set-you-up/busstop.pcap');
+  const upload = e.getState().pcap!.packets.find((p) => /playlist/.test(p.info))!;
+  e.dispatch({ type: 'pcap', op: 'follow', value: upload.stream });
+  expect(lastLines(e)).toContain('LegDayUploader/0.3');
+  term(e, `hashid ${FRAME_HASH}`);
+  term(e, `crack ${FRAME_HASH} wordlists/rockyou-lite.txt`);
+  expect(lastLines(e, 4)).toContain('not in this list');
+  term(e, `crack ${FRAME_HASH} wordlists/board-handles.txt`);
+  expect(lastLines(e)).toContain(`: ${FRAME_PW}`);
+  term(e, 'connect board-db');
+  term(e, 'login mod_ro readonly42');
+  term(e, `sql "SELECT * FROM payments WHERE to_handle = 'task_force_tipline'"`);
+  expect(lastLines(e)).toContain('[evidence] payment 4471');
+  term(e, 'accuse leglday_larry');
+  expect(e.getState().flags.chooseEnding).toBe(true);
+  expect(e.getState().jobPhase).toBe('exfil');
+  return e;
+}
+
+describe('mission 7: who set you up', () => {
+  it('endings are not available before the case is solved', () => {
+    const e = start();
+    term(e, 'expose');
+    expect(e.getState().ending).toBeNull();
+    expect(lastLines(e, 2)).toContain('command not found');
+  });
+
+  it('accusing without the four core pieces is refused', () => {
+    const e = start();
+    term(e, 'grep legday cases/who-set-you-up/relay-auth.log');
+    term(e, 'accuse leglday_larry');
+    expect(e.getState().flags.chooseEnding).toBeFalsy();
+    expect(lastLines(e, 2)).toContain('missing');
+  });
+
+  it('ending: expose pays, maxes rep, and closes the case', () => {
+    const e = solved();
+    const xmr = e.getState().xmr;
+    term(e, 'expose');
+    const s = e.getState();
+    expect(s.ending).toBe('expose');
+    expect(s.jobPhase).toBe('paid');
+    expect(s.xmr).toBeCloseTo(xmr + 2);
+    expect(s.rep).toBeGreaterThanOrEqual(20);
+    expect(s.debrief!.map((d) => d.topic)).toEqual(expect.arrayContaining(['Timeline', 'Attribution', 'Ending: Expose']));
+    expect(s.debrief!.every((d) => d.good)).toBe(true);
+  });
+
+  it('ending: go dark pays nothing and empties the room', () => {
+    const e = solved();
+    const xmr = e.getState().xmr;
+    term(e, 'go dark');
+    const s = e.getState();
+    expect(s.ending).toBe('dark');
+    expect(s.jobPhase).toBe('paid');
+    expect(s.xmr).toBeCloseTo(xmr);
+    expect(s.debrief!.find((d) => d.topic === 'Ending: Go dark')).toBeTruthy();
+    term(e, 'flip'); // choice is final
+    expect(e.getState().ending).toBe('dark');
+  });
+
+  it('ending: flip pays a paycheck and hooks the new game+', () => {
+    const e = solved();
+    term(e, 'flip');
+    const s = e.getState();
+    expect(s.ending).toBe('flip');
+    expect(s.jobPhase).toBe('paid');
+    expect(lastLines(e)).toContain('new kid in the parking lot');
+    term(e, 'reset');
+    expect(e.getState().ending).toBeNull();
+  });
+
+  it('fail: blaming the mods (whose key failed) blows it', () => {
+    const e = start();
+    term(e, 'accuse the_undercity_mods');
+    expect(e.getState().jobPhase).toBe('burned');
+    expect(e.getState().debrief!.find((d) => d.topic === 'Attribution')!.good).toBe(false);
+  });
+
+  it('dumping the whole payments table gets noticed', () => {
+    const e = start();
+    term(e, 'connect board-db');
+    term(e, 'login mod_ro readonly42');
+    const t0 = e.getState().trace;
+    term(e, 'sql "SELECT * FROM payments"');
+    expect(e.getState().trace - t0).toBeGreaterThanOrEqual(4);
+  });
+});

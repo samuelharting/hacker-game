@@ -12,6 +12,7 @@ import { boot } from './boot';
 import { titleFor } from '../contract';
 import { createSound } from './sound';
 import { createBackdrop } from './backdrop';
+import { createEnding } from './ending';
 
 export function createDesktop(root: HTMLElement, standalone: WindowId | null, dispatch: (action: Action) => void, popout: (id: WindowId) => void) {
   const desktop = el('main', `desktop${standalone ? ' popout-desktop' : ''}`);
@@ -83,6 +84,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
   desktop.append(topbar, eventBanner, heading, workspace, statusbar, taskbar, focusBack, disconnected, toast, el('div', 'crt-overlay'), el('div', 'danger-vignette'));
   root.append(desktop);
   const backdrop = standalone ? null : createBackdrop(desktop);
+  const ending = standalone ? null : createEnding(root, dispatch);
   const manager = new WindowManager(workspace, dock, popout, standalone);
   const factories: Record<WindowId, () => View<GameState>> = {
     terminal: () => createTerminal(dispatch),
@@ -147,6 +149,7 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
     camera.setAttribute('aria-label', camera.title);
     desktop.classList.toggle('desktop-critical', s.trace > 85);
     backdrop?.setTrace(s.trace);
+    ending?.update(s);
     for (const [id, view] of views) {
       const key = JSON.stringify(selectors[id](s));
       if (keys.get(id) === key) continue;

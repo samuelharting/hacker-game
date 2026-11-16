@@ -69,6 +69,7 @@ export interface GameState {
   gigsSolved: number;
   event: string | null; // current random event banner text
   ai: AiInfo; // simulated vs real-model ghost + usage counter
+  ending: 'expose' | 'dark' | 'flip' | null; // finale choice (room + ending screen react to it)
   pcap: PcapView | null; // packet viewer ("sharkfin") state, synced to pop-outs and the den CRT
 }
 

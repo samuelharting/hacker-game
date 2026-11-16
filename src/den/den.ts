@@ -95,19 +95,20 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   B.box([2.3, 0.05, 0.85], [0, 0.735, -0.55], DESK);
   for (const x of [-1.08, 1.08]) for (const z of [-0.92, -0.18]) B.box([0.05, 0.71, 0.05], [x, 0.355, z], '#2a241e');
   B.box([0.5, 0.55, 0.7], [0.82, 0.38, -0.55], '#2f2822'); // drawer unit
+  const G = new Baker(); // desk gear: hidden when you go dark
   // CRT bodies: center big, left + right smaller, angled toward the seat
   const CRT = '#6e6a5d';
   const crt = (x: number, y: number, z: number, ry: number, s: number) => {
     const ox = Math.sin(ry);
     const oz = Math.cos(ry);
     // shell (deep box behind the face) + face bezel
-    B.box([0.62 * s, 0.5 * s, 0.46 * s], [x - ox * 0.24 * s, y, z - oz * 0.24 * s], CRT, [0, ry, 0]);
-    B.box([0.5 * s, 0.4 * s, 0.2 * s], [x - ox * 0.55 * s, y + 0.01, z - oz * 0.55 * s], '#5f5b50', [0, ry, 0]);
+    G.box([0.62 * s, 0.5 * s, 0.46 * s], [x - ox * 0.24 * s, y, z - oz * 0.24 * s], CRT, [0, ry, 0]);
+    G.box([0.5 * s, 0.4 * s, 0.2 * s], [x - ox * 0.55 * s, y + 0.01, z - oz * 0.55 * s], '#5f5b50', [0, ry, 0]);
     // stand
-    B.box([0.3 * s, 0.05 * s, 0.3 * s], [x - ox * 0.25 * s, 0.785, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
-    B.box([0.14 * s, (y - 0.25 * s - 0.8), 0.14 * s], [x - ox * 0.25 * s, (y - 0.25 * s + 0.8) / 2, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
+    G.box([0.3 * s, 0.05 * s, 0.3 * s], [x - ox * 0.25 * s, 0.785, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
+    G.box([0.14 * s, (y - 0.25 * s - 0.8), 0.14 * s], [x - ox * 0.25 * s, (y - 0.25 * s + 0.8) / 2, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
     // power LED
-    B.box([0.02, 0.02, 0.01], [x + Math.cos(ry) * 0.25 * s, y - 0.22 * s, z - Math.sin(ry) * 0.25 * s + 0.002], '#5d7a4c', [0, ry, 0]);
+    G.box([0.02, 0.02, 0.01], [x + Math.cos(ry) * 0.25 * s, y - 0.22 * s, z - Math.sin(ry) * 0.25 * s + 0.002], '#5d7a4c', [0, ry, 0]);
   };
   const monitors: { id: ScreenId; pos: THREE.Vector3; ry: number; s: number }[] = [
     { id: 'terminal', pos: new THREE.Vector3(0, 1.1, -0.42), ry: 0, s: 1.15 },
@@ -116,25 +117,25 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   ];
   for (const m of monitors) crt(m.pos.x, m.pos.y, m.pos.z, m.ry, m.s);
   // webcam on top of the center CRT
-  B.box([0.09, 0.05, 0.05], [0, 1.42, -0.46], '#1a1b1f');
+  G.box([0.09, 0.05, 0.05], [0, 1.42, -0.46], '#1a1b1f');
   // keyboard + mouse
-  B.box([0.46, 0.025, 0.16], [0, 0.77, -0.16], '#7a7566', [-0.05, 0, 0]);
-  for (let r = 0; r < 4; r++) B.box([0.42, 0.012, 0.025], [0, 0.787, -0.215 + r * 0.035], '#5c584c');
-  B.box([0.06, 0.025, 0.1], [0.34, 0.77, -0.16], '#7a7566');
+  G.box([0.46, 0.025, 0.16], [0, 0.77, -0.16], '#7a7566', [-0.05, 0, 0]);
+  for (let r = 0; r < 4; r++) G.box([0.42, 0.012, 0.025], [0, 0.787, -0.215 + r * 0.035], '#5c584c');
+  G.box([0.06, 0.025, 0.1], [0.34, 0.77, -0.16], '#7a7566');
   // laptop (right front), lid open; screen is a separate mesh
   const LAP = new THREE.Vector3(-0.92, 0.76, -0.24);
   const lapRy = 0.95;
-  B.box([0.36, 0.02, 0.25], [LAP.x, LAP.y, LAP.z], '#2b2e35', [0, lapRy, 0]);
+  G.box([0.36, 0.02, 0.25], [LAP.x, LAP.y, LAP.z], '#2b2e35', [0, lapRy, 0]);
   // pizza box (left front) + slice of grease
-  B.box([0.4, 0.05, 0.4], [0.86, 0.785, -0.3], '#8f7c5a', [0, -0.3, 0]);
-  B.box([0.3, 0.005, 0.12], [0.84, 0.812, -0.32], '#6f5838', [0, -0.3, 0]);
+  G.box([0.4, 0.05, 0.4], [0.86, 0.785, -0.3], '#8f7c5a', [0, -0.3, 0]);
+  G.box([0.3, 0.005, 0.12], [0.84, 0.812, -0.32], '#6f5838', [0, -0.3, 0]);
   // energy cans + mug
-  B.cyl(0.033, 0.033, 0.12, [0.45, 0.82, -0.14], '#2f4f63', 10);
-  B.cyl(0.033, 0.033, 0.12, [0.52, 0.79, -0.05], '#5a2f2a', 10, [Math.PI / 2, 0, 0.9]);
-  B.cyl(0.045, 0.04, 0.1, [-0.42, 0.81, -0.16], '#8d897b', 10);
+  G.cyl(0.033, 0.033, 0.12, [0.45, 0.82, -0.14], '#2f4f63', 10);
+  G.cyl(0.033, 0.033, 0.12, [0.52, 0.79, -0.05], '#5a2f2a', 10, [Math.PI / 2, 0, 0.9]);
+  G.cyl(0.045, 0.04, 0.1, [-0.42, 0.81, -0.16], '#8d897b', 10);
   // tower PC under the desk
-  B.box([0.22, 0.45, 0.48], [-0.8, 0.225, -0.6], '#2a2c31');
-  B.box([0.01, 0.01, 0.01], [-0.69, 0.4, -0.36], '#5d7a4c');
+  G.box([0.22, 0.45, 0.48], [-0.8, 0.225, -0.6], '#2a2c31');
+  G.box([0.01, 0.01, 0.01], [-0.69, 0.4, -0.36], '#5d7a4c');
   // cables hanging behind the desk
   const cableMat = '#111216';
   for (const [x0, x1] of [[-0.74, -0.8], [0, -0.3], [0.74, 0.5], [0.78, 1.0]] as const) {
@@ -143,7 +144,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       new THREE.Vector3((x0 + x1) / 2, 0.35, -0.93),
       new THREE.Vector3(x1, 0.05, -0.9),
     ]);
-    B.add(new THREE.TubeGeometry(curve, 10, 0.008, 4), cableMat);
+    G.add(new THREE.TubeGeometry(curve, 10, 0.008, 4), cableMat);
   }
   // chair arms at the bottom edge of view
   B.box([0.06, 0.05, 0.4], [-0.32, 0.68, 0.6], '#1c1d21');
@@ -152,6 +153,8 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   B.box([0.62, 0.86, 0.02], [1.15, 1.7, -0.97], '#1a1c20');
   const room = B.mesh();
   scene.add(room);
+  const gear = G.mesh();
+  scene.add(gear);
 
   // poster (canvas)
   const posterTex = canvasTexture(256, 352, (ctx, w, h) => {
@@ -204,9 +207,11 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     screens.set(m.id, { screen, mesh, mat, normal, center: m.pos.clone(), width: sw, height: sw * 0.75 });
   }
   // laptop lid + screen
+  let lapLid: THREE.Group | null = null;
   {
     const screen = new Screen('map', 640, 400);
     const lid = new THREE.Group();
+    lapLid = lid;
     lid.position.set(LAP.x, LAP.y + 0.01, LAP.z);
     lid.rotation.y = lapRy;
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.012), new THREE.MeshLambertMaterial({ color: '#2b2e35' }));
@@ -420,6 +425,74 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     }
   }
 
+  // ---------------- finale endings: the room shows what you chose ----------------
+  // expose: a framed newspaper clipping. flip: a task force badge on a lanyard. dark: everything gone but a box.
+  const clipTex = canvasTexture(256, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#d9d2bc';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1d1b17';
+    ctx.font = 'bold 22px Georgia, serif';
+    ctx.fillText('THE UNDERCITY', 18, 34);
+    ctx.fillRect(18, 44, w - 36, 2);
+    ctx.font = 'bold 30px Georgia, serif';
+    ['BUS STOP', 'PRANK: HACKER', 'WAS FRAMED'].forEach((l, i) => ctx.fillText(l, 18, 86 + i * 34));
+    ctx.fillStyle = '#6b665a';
+    for (let i = 0; i < 9; i++) ctx.fillRect(18, 200 + i * 12, w - 36 - (i % 3) * 30, 5);
+  });
+  const clipping = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.45), new THREE.MeshLambertMaterial({ map: clipTex }));
+  clipping.position.set(0.55, 1.78, -0.955);
+  clipping.rotation.z = 0.04;
+  const badge = new THREE.Group();
+  const badgeTex = canvasTexture(128, 180, (ctx, w, h) => {
+    ctx.fillStyle = '#e8e6de';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#2a4a7a';
+    ctx.fillRect(0, 0, w, 44);
+    ctx.fillStyle = '#e8e6de';
+    ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+    ctx.fillText('TASK FORCE', 8, 29);
+    ctx.fillStyle = '#9aa3ad';
+    ctx.fillRect(28, 56, 72, 72);
+    ctx.fillStyle = '#1d1f24';
+    ctx.font = 'bold 18px "IBM Plex Mono", monospace';
+    ctx.fillText('n0body', 30, 152);
+    ctx.font = '13px "IBM Plex Mono", monospace';
+    ctx.fillText('BLUE TEAM', 30, 170);
+  });
+  const badgeCard = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.1), new THREE.MeshLambertMaterial({ map: badgeTex }));
+  badgeCard.rotation.set(-Math.PI / 2, 0, 0.35);
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.006, 4, 24, Math.PI * 1.6), new THREE.MeshLambertMaterial({ color: '#2f5fa8' }));
+  strap.rotation.set(-Math.PI / 2, 0, 0.6);
+  strap.position.set(0.02, 0, -0.08);
+  badge.add(badgeCard, strap);
+  badge.position.set(0.25, 0.762, -0.2);
+  const movingBox = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), new THREE.MeshLambertMaterial({ color: '#8f7350' }));
+  movingBox.position.set(0.1, 0.94, -0.6);
+  movingBox.rotation.y = 0.2;
+  for (const o of [clipping, badge, movingBox]) o.visible = false;
+  scene.add(clipping, badge, movingBox);
+  function updateEnding(s: GameState | null) {
+    const e = s?.ending ?? null;
+    const dark = e === 'dark';
+    clipping.visible = e === 'expose';
+    badge.visible = e === 'flip';
+    movingBox.visible = dark;
+    gear.visible = !dark;
+    if (lapLid) lapLid.visible = !dark;
+    for (const sc of screens.values()) sc.mesh.visible = !dark;
+    led1.visible = led2.visible = !dark;
+    if (dark) {
+      for (const o of [ledStrip, wallStrip, rack, plaque]) o.visible = false;
+      ledGlow.intensity = 0;
+      screenGlow.intensity = 0;
+      lamp.intensity = 0;
+      ambient.intensity = 0.35;
+      poster.visible = false;
+    } else poster.visible = true;
+    if (e === 'flip') screenGlow.color.set('#8fb0e8');
+    else screenGlow.color.set('#a9b8d6');
+  }
+
   // ---------------- state + interaction ----------------
   let mode: Mode = 'room';
   let focusScreen: ScreenId = 'terminal';
@@ -481,6 +554,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
 
   function zoomInto(id: ScreenId | 'center', win: WindowId) {
     if (mode !== 'room') return;
+    if (state?.ending === 'dark') return; // nothing left on the desk
     const s = screens.get(id === 'center' ? 'terminal' : id)!;
     // stay in the room: the glass fills most of the view, bezel + desk + glow still around it
     const tanH = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -580,7 +654,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     targetPitch = BASE_PITCH + mouse.y * 0.3;
     ray.setFromCamera(mouse, camera);
     const hit = ray.intersectObjects(screenMeshes, false)[0];
-    hovered = (hit?.object.userData.screen as ScreenId) ?? null;
+    hovered = state?.ending === 'dark' ? null : (hit?.object.userData.screen as ScreenId) ?? null;
     renderer!.domElement.style.cursor = hovered ? 'pointer' : '';
     tipEl.hidden = !hovered;
     if (hovered) {
@@ -782,6 +856,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     stripeMat.opacity = policeOn ? 0.22 * pulse : 0;
     if (!reduced) stripesWall.position.z = 0.3 + Math.sin(t * 1.3) * 0.25;
     updateUpgrades(s, dt);
+    updateEnding(s);
     // webcam LED
     const camOn = !!s?.flags.webcam && Math.floor(t * 4) % 2 === 0;
     ledMat.color.set(camOn ? '#ff3b2e' : '#2a1512');
