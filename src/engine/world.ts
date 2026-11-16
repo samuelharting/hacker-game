@@ -1,5 +1,6 @@
 // Fictional in-memory world for the first contract: Neon Gym.
 // Every host, file and person here is made up story data.
+import type { Row, VFS } from './shell';
 
 export interface VFile {
   name: string;
@@ -22,6 +23,13 @@ export interface Host {
   connectTrace?: number;
   // hidden until a scan from a host that can see it
   hiddenUntil?: 'scan' | 'signage';
+  // nmap-style service table (fictional products)
+  ports?: { port: string; service: string; version: string }[];
+  // in-memory filesystem + sql tables for the fake shell toolkit
+  fs?: VFS;
+  tables?: Record<string, Row[]>;
+  // this host keeps the logs that matter for `cleanup`
+  logHost?: boolean;
 }
 
 export function neonGymHosts(): Host[] {
@@ -29,6 +37,7 @@ export function neonGymHosts(): Host[] {
     {
       ip: '10.0.7.1',
       id: 'gw',
+      ports: [{ port: '80/tcp', service: 'http', version: 'NeonGuest portal 2.1' }, { port: '443/tcp', service: 'https', version: 'NeonGuest admin (login)' }],
       name: 'neon-gw',
       kind: 'router',
       access: 'login',
@@ -40,6 +49,7 @@ export function neonGymHosts(): Host[] {
     {
       ip: '10.0.7.12',
       id: 'desk',
+      ports: [{ port: '445/tcp', service: 'smb', version: 'file share "Public" (guest ok)' }],
       name: 'frontdesk-pc',
       kind: 'device',
       access: 'open',
@@ -75,6 +85,7 @@ export function neonGymHosts(): Host[] {
     {
       ip: '10.0.7.30',
       id: 'cam',
+      ports: [{ port: '554/tcp', service: 'rtsp', version: 'NVR-4000 (monitored by SecureWatch)' }],
       name: 'cam-recorder',
       kind: 'camera',
       access: 'none',
@@ -86,6 +97,7 @@ export function neonGymHosts(): Host[] {
     {
       ip: '10.0.7.40',
       id: 'sign',
+      ports: [{ port: '22/tcp', service: 'ssh', version: 'SignageCtl 3.4 shell' }, { port: '8080/tcp', service: 'http', version: 'SignageCtl web' }],
       name: 'signage-ctl',
       kind: 'server',
       access: 'login',
