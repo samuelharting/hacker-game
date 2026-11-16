@@ -14,6 +14,7 @@ import { applySave } from './save';
 import { countCommand, freshStats, recordRun } from './stats';
 import { helpFor } from './help';
 import { freshMemory, memoryContext, memoryIntro } from './ghostMemory';
+import { correctionLead, ghostText, idleBanter } from './ghostLines';
 import type { ClueEvent, Investigation } from './missions/types';
 import { ENDINGS, parseEnding, type Ending } from './missions/whoSetYouUp';
 import { GARAGE_ID, GARAGE_NOTES, GARAGE_PAYOUT, GARAGE_REP, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE, checkCode, garageDebrief, garagePost } from './missions/garage';
@@ -532,7 +533,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     w.nudged = true;
     const tip = w.mission ? w.mission.hint(w.found) : w.garage ? null : gymHint(s, w);
     if (!tip) return false;
-    say({ from: 'model', text: `stuck? ${tip}${s.jobPhase === 'inside' ? ' and remember, trace only climbs while we are connected.' : ''}` });
+    say({ from: 'model', text: `stuck? ${idleBanter(s)} ${ghostText(s, tip)}${s.jobPhase === 'inside' ? ' and remember, trace only climbs while we are connected.' : ''}` });
     return true;
   }
 
@@ -1240,7 +1241,9 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     if (r.trace) addTrace(r.trace);
     if (r.fakePass && !s.flags.ghostLied) { w.ghostSlips++; s.ghost = { ...s.ghost, slips: s.ghost.slips + 1 }; }
     if (r.fakePass) s.flags = { ...s.flags, ghostLied: true };
-    say({ from: 'model', text: r.text, ran: r.run.length ? r.run : undefined, why: r.run.length ? r.why ?? whyFor(r.run) : undefined, explain: r.explain });
+    const text = ghostText(s, r.text);
+    const correction = r.why === 'reran with the right flags to check my own work.' ? correctionLead(s) : '';
+    say({ from: 'model', text: correction + text, ran: r.run.length ? r.run : undefined, why: r.run.length ? r.why ?? whyFor(r.run) : undefined, explain: r.explain });
   }
 
   /** Short game-state summary for the real-model prompt. */

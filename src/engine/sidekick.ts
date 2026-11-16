@@ -4,6 +4,7 @@
 import type { GameState } from '../contract';
 import type { Internal } from './engine';
 import { caseAside, trustAside } from './ghostMemory';
+import { ghostLine, GREETINGS, hintLead } from './ghostLines';
 
 export interface SidekickReply {
   text: string;
@@ -22,6 +23,10 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
   const onSign = w.connected?.id === 'sign';
   const signAuthed = w.authed.has('sign');
   const quoted = raw.match(/["“](.+?)["”]/)?.[1];
+
+  if (/^(hi|hey|hello|yo|hey ghost|hi ghost|hello ghost)[.!?\s]*$/.test(t.trim())) {
+    return { text: ghostLine(s, 'greeting', GREETINGS), run: [] };
+  }
 
   // side gigs + shop work any time
   if (has(t, 'gig', 'cipher', 'decode', 'dead drop')) {
@@ -212,7 +217,7 @@ function investigationReply(t: string, s: GameState, w: Internal): SidekickReply
   if (has(t, 'evidence', 'notes', 'what do we have', 'what have we', 'so far', 'recap')) {
     return { text: 'here is the case board.', run: ['evidence'], why: 'see what we have before we dig more.' };
   }
-  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) return { text: m.hint(w.found) + aside(s, w), run: [] };
+  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) return { text: hintLead(s) + m.hint(w.found) + aside(s, w), run: [] };
   if (has(t, 'scan', 'recon', 'map', 'hosts', 'network')) return { text: 'scanning their side.', run: ['scan -sV'], why: "map what's there and what it runs before touching anything.", explain: 'version scans tell you which software (and which bugs) you are dealing with. defenders run the same scan to keep an inventory.' };
   if (has(t, 'case file', 'brief', 'files', 'look around', 'what did they send', 'cases')) {
     return { text: 'listing what the client sent us.', run: [`ls -la cases/${m.id}`], why: 'start with what the client handed over.' };
