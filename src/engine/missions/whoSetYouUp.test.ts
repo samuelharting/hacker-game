@@ -119,4 +119,20 @@ describe('mission 7: who set you up', () => {
     term(e, 'sql "SELECT * FROM payments"');
     expect(e.getState().trace - t0).toBeGreaterThanOrEqual(4);
   });
+
+  it('the ending choice cannot leak: re-accusing is refused, burn + retry clears it', () => {
+    const e = solved();
+    term(e, 'accuse leglday_larry');
+    expect(e.getState().objectives.filter((o) => o.id === 'ending')).toHaveLength(1);
+    term(e, 'accuse coin_op_carla');
+    expect(e.getState().jobPhase).toBe('exfil'); // refused, still choosing
+    const f = start();
+    term(f, 'accuse coin_op_carla');
+    expect(f.getState().jobPhase).toBe('burned');
+    term(f, 'retry');
+    f.dispatch({ type: 'takeJob', id: 'who-set-you-up' });
+    term(f, 'expose');
+    expect(f.getState().ending).toBeNull();
+    expect(f.getState().flags.chooseEnding).toBeFalsy();
+  });
 });

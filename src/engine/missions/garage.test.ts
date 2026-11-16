@@ -91,4 +91,21 @@ describe('mission 6: parking garage job', () => {
     g(e, 'code', '3629'); // closed case ignores input
     expect(e.getState().flags.garageOpen).toBeFalsy();
   });
+
+  it('burn, retry, retake: read-note state starts clean and still counts', () => {
+    const e = start();
+    for (const n of GARAGE_NOTES) g(e, 'note', n.id);
+    expect(e.getState().flags.note_booth).toBe(true);
+    for (let i = 0; i < 4; i++) g(e, 'spotted');
+    expect(e.getState().jobPhase).toBe('burned');
+    e.dispatch({ type: 'term', input: 'retry' });
+    e.dispatch({ type: 'takeJob', id: 'parking-garage' });
+    expect(e.getState().flags.note_booth).toBe(false);
+    g(e, 'start');
+    for (const n of GARAGE_NOTES) g(e, 'note', n.id);
+    expect(e.getState().objectives.find((o) => o.id === 'notes')!.done).toBe(true);
+    g(e, 'code', '3629');
+    g(e, 'leave');
+    expect(e.getState().debrief!.find((d) => d.topic === 'Written-down codes')!.good).toBe(true);
+  });
 });

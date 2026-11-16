@@ -486,9 +486,14 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       ledGlow.intensity = 0;
       screenGlow.intensity = 0;
       lamp.intensity = 0;
-      ambient.intensity = 0.35;
+      // empty room, lit only by the city through the blinds
+      ambient.intensity = 0.75;
+      windowLight.intensity = 3.2;
       poster.visible = false;
-    } else poster.visible = true;
+    } else {
+      poster.visible = true;
+      windowLight.intensity = 1.8;
+    }
     if (e === 'flip') screenGlow.color.set('#8fb0e8');
     else screenGlow.color.set('#a9b8d6');
   }

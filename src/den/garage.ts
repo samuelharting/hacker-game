@@ -6,6 +6,7 @@ import type { GameState } from '../contract';
 import { Baker, canvasTexture } from '../three/build';
 import { GARAGE_NOTES, type GarageNote } from '../engine/missions/garage';
 import type { Gym } from './gym';
+import { CONE, GUARD_ROUTE, PILLARS, PILLAR_SIZE, SIGHT, SWEEP, lit, type Box } from './garageSight';
 
 export interface GarageCallbacks {
   note(id: string): void;
@@ -14,16 +15,12 @@ export interface GarageCallbacks {
   leave(): void;
 }
 
-interface Box { minX: number; maxX: number; minZ: number; maxZ: number }
-
 const EYE = 1.62;
 const SPEED = 2.6;
 const CROUCH_SPEED = 1.3;
 const RADIUS = 0.3;
 const H = 2.7;
 const START = new THREE.Vector3(-13, 0, 9.6);
-const SIGHT = 7.5; // flashlight reach
-const CONE = THREE.MathUtils.degToRad(24); // half angle
 const CATCH_TIME = 0.55; // seconds in the beam before he's sure
 
 export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: GameState): Gym {
@@ -63,10 +60,8 @@ export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: G
   }
   B.box([28, 0.02, 0.12], [0, 0.011, 0], '#7d7556'); // aisle center line
   const PILLAR = '#4a4944';
-  const pillars: [number, number][] = [];
-  for (const x of [-9, -3, 3, 9]) for (const z of [-5, 5]) pillars.push([x, z]);
-  for (const [x, z] of pillars) {
-    solid(B, [0.7, H, 0.7], [x, H / 2, z], PILLAR);
+  for (const [x, z] of PILLARS) {
+    solid(B, [PILLAR_SIZE, H, PILLAR_SIZE], [x, H / 2, z], PILLAR);
     B.box([0.72, 0.4, 0.72], [x, 0.2, z], '#6b5f2d'); // yellow-ish base stripe
   }
   // parked cars (low poly): body + cabin + wheels
@@ -218,7 +213,7 @@ export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: G
     scene.add(m);
     noteMeshes.set(n.id, m);
   }
-  const notesRead = new Set<string>(GARAGE_NOTES.filter((n) => initial.terminal.some((l) => l.text.includes(n.where))).map((n) => n.id));
+  const notesRead = new Set<string>(GARAGE_NOTES.filter((n) => initial.flags[`note_${n.id}`]).map((n) => n.id));
 
   // ---------- guard + flashlight ----------
   const personMat = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -251,12 +246,7 @@ export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: G
   guard.add(gBody, gHead, gLegs, torch);
   scene.add(guard);
   // patrol loop around the central aisle, with pauses where he sweeps the light
-  const route: { x: number; z: number; wait: number }[] = [
-    { x: -10, z: 2.4, wait: 1.6 },
-    { x: 7, z: 2.4, wait: 1.2 },
-    { x: 7, z: -2.6, wait: 2.2 }, // looks toward the cage
-    { x: -10, z: -2.6, wait: 1.4 },
-  ];
+  const route = GUARD_ROUTE;
   let leg = 0;
   let waitLeft = 0;
   let gYaw = 0;
@@ -461,35 +451,13 @@ export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: G
     }
     return nx < -15.6 || nx > 15.6 || nz < -12.6 || nz > 12.5;
   }
-  /** 2D segment vs box (slab test): does a pillar/car hide the player from the guard? */
-  function blocked(ax: number, az: number, bx: number, bz: number): boolean {
-    const dx = bx - ax;
-    const dz = bz - az;
-    for (const b of blockers) {
-      let t0 = 0;
-      let t1 = 1;
-      let hit = true;
-      for (const [p, d, lo, hi] of [[ax, dx, b.minX, b.maxX], [az, dz, b.minZ, b.maxZ]] as const) {
-        if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) { hit = false; break; } continue; }
-        let ta = (lo - p) / d;
-        let tb = (hi - p) / d;
-        if (ta > tb) [ta, tb] = [tb, ta];
-        t0 = Math.max(t0, ta);
-        t1 = Math.min(t1, tb);
-        if (t0 > t1) { hit = false; break; }
-      }
-      if (hit && t1 > 0 && t0 < 1) return true;
-    }
-    return false;
-  }
-
   function updateGuard(dt: number) {
     const target = route[(leg + 1) % route.length];
     let lookYaw = gYaw;
     if (waitLeft > 0) {
       waitLeft -= dt;
       sweep += dt;
-      lookYaw = gYaw + Math.sin(sweep * 1.6) * 0.9; // sweeps the light around
+      lookYaw = gYaw + Math.sin(sweep * 1.6) * SWEEP; // sweeps the light around
     } else {
       const dx = target.x - guard.position.x;
       const dz = target.z - guard.position.z;
@@ -543,14 +511,10 @@ export function createGarage(layer: HTMLElement, cb: GarageCallbacks, initial: G
     const gx = guard.position.x;
     const gz = guard.position.z;
     const d = Math.hypot(player.x - gx, player.z - gz);
-    let ang = Math.atan2(player.x - gx, player.z - gz) - lookYaw;
-    while (ang > Math.PI) ang -= Math.PI * 2;
-    while (ang < -Math.PI) ang += Math.PI * 2;
-    const reach = sneaking ? SIGHT * 0.75 : SIGHT; // crouched behind the cars you're harder to light up
-    const lit = !ending && d < reach && Math.abs(ang) < CONE && !blocked(gx, gz, player.x, player.z);
+    const inLight = !ending && lit({ x: gx, z: gz }, lookYaw, player, blockers, sneaking);
     const heard = !ending && !sneaking && moving && d < 2.2; // footsteps right behind him
     caughtCooldown = Math.max(0, caughtCooldown - dt);
-    if ((lit || heard) && caughtCooldown <= 0) inBeam += dt;
+    if ((inLight || heard) && caughtCooldown <= 0) inBeam += dt;
     else inBeam = Math.max(0, inBeam - dt * 0.8);
     if (inBeam >= CATCH_TIME) {
       inBeam = 0;

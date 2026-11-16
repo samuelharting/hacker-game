@@ -260,7 +260,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.log = [];
     s.event = null;
     s.pcap = null;
-    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, caseBlown: false, garageOpen: false, onsite: false };
+    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, caseBlown: false, garageOpen: false, onsite: false, chooseEnding: false, note_pillar: false, note_windshield: false, note_booth: false };
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'taken' } : p));
     s.activeJobId = id;
     s.jobPhase = 'briefed';
@@ -308,6 +308,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
       const n = GARAGE_NOTES.find((x) => x.id === value);
       if (!n || g.notes.has(n.id)) return;
       g.notes.add(n.id);
+      s.flags = { ...s.flags, [`note_${n.id}`]: true }; // the 3D scene restores read notes from these
       out(`[note ${g.notes.size}/3] ${n.where}: "${n.text}"`, 'ok');
       if (g.notes.size === 3) {
         objective('notes');
@@ -379,6 +380,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     const m = w.mission;
     if (!m) return out('accuse: nobody to accuse on this job.', 'warn');
     if (s.jobPhase === 'paid' || s.jobPhase === 'burned') return out('this case is closed.', 'warn');
+    if (s.flags.chooseEnding) return out('you already named him. now choose: `expose`, `go dark` or `flip`.', 'warn');
     const who = name.trim().toLowerCase().replace(/^@/, '');
     if (!who) return out(`usage: accuse <name>   suspects: ${m.suspects.join(', ')}`, 'err');
     if (!m.suspects.includes(who)) return out(`accuse: "${who}" isn't on the suspect list (${m.suspects.join(', ')}).`, 'err');
@@ -465,6 +467,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
   function burn(wrongCall = false) {
     const m = w.mission;
     s.jobPhase = 'burned';
+    s.flags = { ...s.flags, chooseEnding: false };
     s.traceRate = 0;
     w.connected = null;
     s.forum = s.forum.map((p) => (p.id === s.activeJobId ? { ...p, status: 'done' } : p));
@@ -710,7 +713,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.objectives = [];
     s.log = [];
     s.event = null;
-    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false };
+    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, chooseEnding: false, garageOpen: false, onsite: false };
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'open' } : p));
     out('new relay, new route. the contract is back on the board.', 'sys');
     syncMap();
