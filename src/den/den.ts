@@ -108,19 +108,43 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   for (const x of [-1.08, 1.08]) for (const z of [-0.92, -0.18]) B.box([0.05, 0.71, 0.05], [x, 0.355, z], '#2a241e');
   B.box([0.5, 0.55, 0.7], [0.82, 0.38, -0.55], '#2f2822'); // drawer unit
   const G = new Baker(); // desk gear: hidden when you go dark
-  // CRT bodies: center big, left + right smaller, angled toward the seat
-  const CRT = '#6e6a5d';
+  // CRT bodies: center big, left + right smaller, angled toward the seat.
+  // Aged beige plastic (one textured mesh for all shells), raised bezel lips, top + side vents,
+  // chin buttons and a brand badge (one more mesh for all three badges).
+  const P = new Baker(true);
+  const BADGES = new Baker(true);
   const crt = (x: number, y: number, z: number, ry: number, s: number) => {
-    const ox = Math.sin(ry);
-    const oz = Math.cos(ry);
-    // shell (deep box behind the face) + face bezel
-    G.box([0.62 * s, 0.5 * s, 0.46 * s], [x - ox * 0.24 * s, y, z - oz * 0.24 * s], CRT, [0, ry, 0]);
-    G.box([0.5 * s, 0.4 * s, 0.2 * s], [x - ox * 0.55 * s, y + 0.01, z - oz * 0.55 * s], '#5f5b50', [0, ry, 0]);
-    // stand
-    G.box([0.3 * s, 0.05 * s, 0.3 * s], [x - ox * 0.25 * s, 0.785, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
-    G.box([0.14 * s, (y - 0.25 * s - 0.8), 0.14 * s], [x - ox * 0.25 * s, (y - 0.25 * s + 0.8) / 2, z - oz * 0.25 * s], '#6c6858', [0, ry, 0]);
-    // power LED
-    G.box([0.02, 0.02, 0.01], [x + Math.cos(ry) * 0.25 * s, y - 0.22 * s, z - Math.sin(ry) * 0.25 * s + 0.002], '#5d7a4c', [0, ry, 0]);
+    const c = Math.cos(ry);
+    const sn = Math.sin(ry);
+    /** monitor-local (x right, y up, z out of the glass) -> world */
+    const at = (lx: number, ly: number, lz: number): [number, number, number] => [x + lx * c + lz * sn, y + ly, z - lx * sn + lz * c];
+    const r: [number, number, number] = [0, ry, 0];
+    // shell + stepped rear tube
+    P.box([0.62 * s, 0.5 * s, 0.46 * s], at(0, 0, -0.24 * s), '#5c5444', r);
+    P.box([0.5 * s, 0.4 * s, 0.22 * s], at(0, 0.01, -0.56 * s), '#544c3e', r);
+    P.box([0.34 * s, 0.27 * s, 0.07 * s], at(0, 0.01, -0.7 * s), '#4c4539', r);
+    // raised bezel lip around the glass
+    const gw = 0.46 * s;
+    const gh = 0.345 * s;
+    const lip = 0.028 * s;
+    const BZ = '#4f483b';
+    P.box([gw + 2 * lip, lip, 0.022], at(0, gh / 2 + lip / 2, 0), BZ, r);
+    P.box([gw + 2 * lip, lip, 0.022], at(0, -gh / 2 - lip / 2, 0), BZ, r);
+    P.box([lip, gh, 0.022], at(-gw / 2 - lip / 2, 0, 0), BZ, r);
+    P.box([lip, gh, 0.022], at(gw / 2 + lip / 2, 0, 0), BZ, r);
+    // stand: foot + neck
+    P.box([0.3 * s, 0.05 * s, 0.3 * s], [x - sn * 0.25 * s, 0.785, z - c * 0.25 * s], '#4f483c', r);
+    P.box([0.14 * s, (y - 0.25 * s - 0.8), 0.14 * s], [x - sn * 0.25 * s, (y - 0.25 * s + 0.8) / 2, z - c * 0.25 * s], '#4a4337', r);
+    // vents: dark slots across the top and down both sides
+    const VENT = '#1f1c17';
+    for (let i = 0; i < 7; i++) G.box([0.34 * s, 0.003, 0.012 * s], at(0, 0.25 * s + 0.001, -0.14 * s - i * 0.034 * s), VENT, r);
+    for (const side of [-1, 1]) for (let i = 0; i < 5; i++) G.box([0.003, 0.011 * s, 0.2 * s], at(side * (0.31 * s + 0.001), 0.13 * s - i * 0.032 * s, -0.3 * s), VENT, r);
+    // chin: power LED, four buttons, badge
+    const chinY = -(gh / 2 + lip) - 0.024 * s;
+    const front = -0.01 * s;
+    G.box([0.02, 0.02, 0.01], at(0.25 * s, chinY, front + 0.004), '#5d7a4c', r);
+    for (let i = 0; i < 4; i++) G.box([0.02 * s, 0.011 * s, 0.008], at(0.1 * s + i * 0.03 * s, chinY, front + 0.003), '#2f2b24', r);
+    BADGES.add(new THREE.PlaneGeometry(0.12 * s, 0.024 * s), '#ffffff', at(-0.16 * s, chinY, front + 0.0015), r);
   };
   const monitors: { id: ScreenId; pos: THREE.Vector3; ry: number; s: number }[] = [
     { id: 'terminal', pos: new THREE.Vector3(0, 1.1, -0.42), ry: 0, s: 1.15 },
@@ -130,10 +154,32 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   for (const m of monitors) crt(m.pos.x, m.pos.y, m.pos.z, m.ry, m.s);
   // webcam on top of the center CRT
   G.box([0.09, 0.05, 0.05], [0, 1.42, -0.46], '#1a1b1f');
-  // keyboard + mouse
-  G.box([0.46, 0.025, 0.16], [0, 0.77, -0.16], '#7a7566', [-0.05, 0, 0]);
-  for (let r = 0; r < 4; r++) G.box([0.42, 0.012, 0.025], [0, 0.787, -0.215 + r * 0.035], '#5c584c');
-  G.box([0.06, 0.025, 0.1], [0.34, 0.77, -0.16], '#7a7566');
+  // keyboard: beige case, rows of keys, a spacebar; mouse with a curly cord
+  {
+    const tilt: [number, number, number] = [-0.05, 0, 0];
+    P.box([0.47, 0.022, 0.17], [0, 0.769, -0.16], '#6b6250', tilt);
+    const KEY = '#857b67';
+    const pitch = 0.42 / 15;
+    for (let r = 0; r < 4; r++) {
+      const n = r === 3 ? 14 : 15;
+      for (let k = 0; k < n; k++) G.box([pitch - 0.005, 0.012, 0.024], [-0.21 + pitch / 2 + k * pitch + (r % 2) * 0.006 - 0.003, 0.786 + (3 - r) * 0.0015, -0.222 + r * 0.03], r === 0 && k === 0 ? '#6b6352' : KEY, tilt);
+    }
+    G.box([0.17, 0.012, 0.024], [-0.02, 0.784, -0.102], KEY, tilt); // spacebar
+    for (const x of [-0.17, -0.12, 0.08, 0.14]) G.box([0.04, 0.012, 0.024], [x, 0.784, -0.102], '#7a705d', tilt);
+    // mouse: a squashed sphere + the button seam
+    G.add(new THREE.SphereGeometry(1, 10, 6), '#7a705d', [0.34, 0.768, -0.15], [0, 0, 0], [0.032, 0.018, 0.052]);
+    G.box([0.002, 0.004, 0.03], [0.34, 0.785, -0.175], '#3a352c');
+    const cord = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.34, 0.764, -0.2), new THREE.Vector3(0.36, 0.764, -0.3), new THREE.Vector3(0.3, 0.764, -0.38),
+      new THREE.Vector3(0.36, 0.764, -0.46), new THREE.Vector3(0.3, 0.764, -0.58), new THREE.Vector3(0.24, 0.77, -0.82),
+    ]);
+    G.add(new THREE.TubeGeometry(cord, 28, 0.004, 4), '#1c1b19');
+    const kbCord = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.1, 0.766, -0.25), new THREE.Vector3(-0.14, 0.764, -0.36), new THREE.Vector3(-0.06, 0.764, -0.47),
+      new THREE.Vector3(-0.18, 0.766, -0.62), new THREE.Vector3(-0.3, 0.77, -0.86),
+    ]);
+    G.add(new THREE.TubeGeometry(kbCord, 24, 0.005, 4), '#1c1b19');
+  }
   // laptop (right front), lid open; screen is a separate mesh
   const LAP = new THREE.Vector3(-0.92, 0.76, -0.24);
   const lapRy = 0.95;
@@ -144,7 +190,11 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   // energy cans + mug
   G.cyl(0.033, 0.033, 0.12, [0.45, 0.82, -0.14], '#2f4f63', 10);
   G.cyl(0.033, 0.033, 0.12, [0.52, 0.79, -0.05], '#5a2f2a', 10, [Math.PI / 2, 0, 0.9]);
-  G.cyl(0.045, 0.04, 0.1, [-0.42, 0.81, -0.16], '#8d897b', 10);
+  // mug: off-white with a red band, coffee inside, a handle
+  G.cyl(0.042, 0.038, 0.1, [-0.42, 0.81, -0.16], '#a29a86', 14);
+  G.cyl(0.0425, 0.0425, 0.014, [-0.42, 0.835, -0.16], '#7a3a30', 14);
+  G.cyl(0.036, 0.036, 0.002, [-0.42, 0.8605, -0.16], '#2a1a12', 14);
+  G.add(new THREE.TorusGeometry(0.026, 0.0075, 6, 12, Math.PI), '#a29a86', [-0.42 + 0.04, 0.81, -0.16], [0, 0.5, -Math.PI / 2]);
   // tower PC under the desk
   G.box([0.22, 0.45, 0.48], [-0.8, 0.225, -0.6], '#2a2c31');
   G.box([0.01, 0.01, 0.01], [-0.69, 0.4, -0.36], '#5d7a4c');
@@ -158,15 +208,94 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     ]);
     G.add(new THREE.TubeGeometry(curve, 10, 0.008, 4), cableMat);
   }
-  // chair arms at the bottom edge of view
-  B.box([0.06, 0.05, 0.4], [-0.32, 0.68, 0.6], '#1c1d21');
-  B.box([0.06, 0.05, 0.4], [0.32, 0.68, 0.6], '#1c1d21');
+  // office chair: padded arms at the bottom edge of view, seat, curved high back, gas lift, star base
+  {
+    const FAB = '#1c1d21';
+    const PLA = '#121316';
+    for (const sx of [-1, 1]) {
+      B.box([0.07, 0.035, 0.34], [sx * 0.32, 0.685, 0.68], FAB);
+      B.cyl(0.0175, 0.0175, 0.07, [sx * 0.32, 0.685, 0.51], FAB, 8, [0, 0, Math.PI / 2]);
+      B.box([0.03, 0.16, 0.04], [sx * 0.32, 0.6, 0.78], PLA);
+    }
+    B.add(new THREE.CylinderGeometry(0.29, 0.27, 0.09, 18), FAB, [0, 0.5, 0.92], [0, 0, 0], [1, 1, 0.95]);
+    // back: a curved slice of a cylinder (fabric front, plastic shell behind) + a rounded top roll
+    B.add(new THREE.CylinderGeometry(0.42, 0.42, 0.62, 16, 1, true, Math.PI - 0.6, 1.2), FAB, [0, 0.93, 1.6]);
+    B.add(new THREE.CylinderGeometry(0.43, 0.43, 0.62, 16, 1, true, -0.6, 1.2), PLA, [0, 0.93, 0.79]);
+    B.cyl(0.035, 0.035, 0.46, [0, 1.25, 1.2], FAB, 10, [0, 0, Math.PI / 2]);
+    B.cyl(0.03, 0.03, 0.3, [0, 0.32, 0.92], '#2a2c31', 10);
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2;
+      B.box([0.04, 0.03, 0.3], [Math.sin(ang) * 0.15, 0.09, 0.92 + Math.cos(ang) * 0.15], PLA, [0, ang, 0]);
+      B.add(new THREE.SphereGeometry(0.03, 8, 6), PLA, [Math.sin(ang) * 0.29, 0.035, 0.92 + Math.cos(ang) * 0.29]);
+    }
+  }
   // poster frame on back wall right
   B.box([0.62, 0.86, 0.02], [1.15, 1.7, -0.97], '#1a1c20');
   const room = B.mesh();
   scene.add(room);
+  // desk lamp: clamp-style arm reaching in from the right, shade over the pizza corner
+  {
+    const LAMP = '#23252a';
+    G.cyl(0.07, 0.08, 0.025, [1.06, 0.772, -0.02], LAMP, 14);
+    const arm1 = new THREE.CatmullRomCurve3([new THREE.Vector3(1.06, 0.78, -0.02), new THREE.Vector3(1.09, 1.05, -0.06), new THREE.Vector3(1.04, 1.3, -0.12)]);
+    G.add(new THREE.TubeGeometry(arm1, 10, 0.009, 5), LAMP);
+    G.add(new THREE.SphereGeometry(0.016, 8, 6), LAMP, [1.04, 1.3, -0.12]);
+    // shade: a cone tipped toward the desk and you, a warm bulb face inside
+    const tip = new THREE.Euler(-0.45, 0, -0.55);
+    const shadeAt = new THREE.Vector3(0.95, 1.2, -0.2);
+    const off = (y: number) => new THREE.Vector3(0, y, 0).applyEuler(tip).add(shadeAt).toArray() as [number, number, number];
+    const rot: [number, number, number] = [tip.x, tip.y, tip.z];
+    G.add(new THREE.CylinderGeometry(0.03, 0.085, 0.1, 16, 1, true), '#3a3d44', shadeAt.toArray() as [number, number, number], rot);
+    G.add(new THREE.CylinderGeometry(0.031, 0.031, 0.012, 12), '#2b2e33', off(0.05), rot);
+    G.add(new THREE.CylinderGeometry(0.06, 0.06, 0.004, 14), '#e0b47a', off(-0.04), rot);
+    const top = new THREE.Vector3(...off(0.06));
+    const arm2 = new THREE.CatmullRomCurve3([new THREE.Vector3(1.04, 1.3, -0.12), new THREE.Vector3(1.0, 1.31, -0.16), top]);
+    G.add(new THREE.TubeGeometry(arm2, 8, 0.008, 5), LAMP);
+  }
   const gear = G.mesh();
   scene.add(gear);
+  // aged plastic: speckle, grime toward the bottom, a few scuffs (multiplies the vertex beige)
+  const plasticTex = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#d4d4d4';
+    ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(255,250,235,0.18)');
+    g.addColorStop(0.7, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(60,45,20,0.22)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,250,${0.05 + Math.random() * 0.08})` : `rgba(40,30,15,${0.05 + Math.random() * 0.1})`;
+      ctx.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5);
+    }
+    ctx.strokeStyle = 'rgba(50,40,25,0.18)';
+    for (let i = 0; i < 9; i++) {
+      const x0 = Math.random() * w;
+      const y0 = Math.random() * h;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + (Math.random() - 0.5) * 50, y0 + (Math.random() - 0.5) * 12);
+      ctx.stroke();
+    }
+  });
+  const plastic = P.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: plasticTex }));
+  scene.add(plastic);
+  // brand badge: a brushed strip with a made-up maker
+  const crtBadgeTex = canvasTexture(256, 52, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#9a9a96');
+    g.addColorStop(0.5, '#d6d4cc');
+    g.addColorStop(1, '#7c7b76');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ['#c4513f', '#d4ad4a', '#7fa36b', '#5d7fb3'].forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(10 + i * 9, 12, 7, 28); });
+    ctx.fillStyle = '#26241f';
+    ctx.font = 'bold 30px Verdana, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KAYTEK 14', 58, h / 2 + 1);
+  });
+  const crtBadges = BADGES.mesh(new THREE.MeshLambertMaterial({ map: crtBadgeTex }));
+  scene.add(crtBadges);
 
   // poster (canvas)
   const posterTex = canvasTexture(256, 352, (ctx, w, h) => {
@@ -336,7 +465,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   // ---------------- lights ----------------
   const ambient = new THREE.HemisphereLight('#3d4a66', '#0d0b0a', 0.5);
   scene.add(ambient);
-  const screenGlow = new THREE.PointLight('#a9b8d6', 1.5, 3.2, 1.5);
+  const screenGlow = new THREE.PointLight('#93abd8', 1.5, 3.2, 1.5);
   screenGlow.position.set(0, 1.15, -0.1);
   scene.add(screenGlow);
   const windowLight = new THREE.PointLight('#5c6f94', 1.8, 4, 1.5);
@@ -345,9 +474,59 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   const police = new THREE.PointLight('#ff2a2a', 0, 4.5, 1.4);
   police.position.set(-1.25, 1.7, 0.2);
   scene.add(police);
-  const lamp = new THREE.PointLight('#c9a227', 1.0, 2.2, 1.6);
-  lamp.position.set(1.0, 1.25, -0.6);
+  const lamp = new THREE.PointLight('#ffb466', 1.5, 1.9, 1.7);
+  lamp.position.set(0.88, 1.08, -0.16);
   scene.add(lamp);
+  // fake light pools (one additive mesh): warm under the lamp, cool spill below each monitor + on the wall
+  const poolTex = canvasTexture(128, 128, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const PL = new Baker(true);
+  const flat: [number, number, number] = [-Math.PI / 2, 0, 0];
+  PL.add(new THREE.PlaneGeometry(0.75, 0.6), '#7a4a16', [0.76, 0.7615, -0.12], flat);
+  PL.add(new THREE.PlaneGeometry(0.7, 0.32), '#1c2c4a', [0, 0.7612, -0.2], flat);
+  PL.add(new THREE.PlaneGeometry(0.45, 0.3), '#18263f', [-0.62, 0.7612, -0.24], flat, [1, 1, 1]);
+  PL.add(new THREE.PlaneGeometry(1.9, 0.9), '#141f33', [0, 1.35, -0.97]);
+  const pools = PL.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  pools.renderOrder = 1;
+  scene.add(pools);
+  // dust motes drifting through the lamp + monitor light (one Points draw)
+  const DUST = 140;
+  const dustPos = new Float32Array(DUST * 3);
+  const dustSeed = new Float32Array(DUST);
+  for (let i = 0; i < DUST; i++) {
+    dustPos[i * 3] = -1.1 + Math.random() * 2.2;
+    dustPos[i * 3 + 1] = 0.8 + Math.random() * 1.2;
+    dustPos[i * 3 + 2] = -0.75 + Math.random() * 1.2;
+    dustSeed[i] = Math.random() * 100;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dustTex = canvasTexture(32, 32, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: '#d9cdb4', size: 0.007, map: dustTex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
+  dust.frustumCulled = false;
+  scene.add(dust);
+  const driftDust = (t: number, dt: number) => {
+    for (let i = 0; i < DUST; i++) {
+      const k = dustSeed[i];
+      dustPos[i * 3] += Math.sin(t * 0.21 + k) * 0.004 * dt;
+      dustPos[i * 3 + 1] -= (0.006 + (k % 1) * 0.006) * dt;
+      dustPos[i * 3 + 2] += Math.cos(t * 0.17 + k * 1.3) * 0.004 * dt;
+      if (dustPos[i * 3 + 1] < 0.78) dustPos[i * 3 + 1] = 2.0;
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+  };
 
   // ---------------- upgrades: the room levels up with you ----------------
   // desk LED strip (first black-market buy), back-wall LED strip (3 buys or "operator"),
@@ -489,7 +668,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     clipping.visible = e === 'expose';
     badge.visible = e === 'flip';
     movingBox.visible = dark;
-    gear.visible = !dark;
+    gear.visible = plastic.visible = crtBadges.visible = pools.visible = !dark;
     if (lapLid) lapLid.visible = !dark;
     for (const sc of screens.values()) sc.mesh.visible = !dark;
     led1.visible = led2.visible = !dark;
@@ -507,7 +686,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       windowLight.intensity = 1.8;
     }
     if (e === 'flip') screenGlow.color.set('#8fb0e8');
-    else screenGlow.color.set('#a9b8d6');
+    else screenGlow.color.set('#93abd8');
   }
 
   // ---------------- den life: small touches that follow your progress ----------------
@@ -1011,7 +1190,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     // lights react to the job
     const k = Math.min(1, dt * 2);
     ambient.intensity += ((inside ? 0.25 : 0.5) - ambient.intensity) * k;
-    lamp.intensity += ((inside ? 0.35 : 1.0) - lamp.intensity) * k;
+    lamp.intensity += ((inside ? 0.5 : 1.5) - lamp.intensity) * k;
     screenGlow.intensity = (inside ? 2.0 : 1.5) * (trace > 70 && !reduced ? 0.8 + Math.random() * 0.3 : 1);
     const policeOn = trace > 70 && s?.jobPhase !== 'paid';
     const flip = Math.floor(t * 3) % 2 === 0;
@@ -1029,6 +1208,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     ledMat.color.set(camOn ? '#ff3b2e' : '#2a1512');
     // rain
     if (!reduced) rainTex.offset.y += dt * 0.35;
+    if (!reduced) driftDust(t, dt);
     // screen flicker at high trace
     const flick = trace > 70 && !reduced ? 0.85 + Math.random() * 0.15 : 1;
     for (const sc of screens.values()) sc.mat.color.setScalar(flick);

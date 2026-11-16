@@ -5,12 +5,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 export class Baker {
   private parts: THREE.BufferGeometry[] = [];
+  /** keepUv: keep texture coords so the baked mesh can take a map (every part must have uv) */
+  constructor(private readonly keepUv = false) {}
 
   /** Add any geometry with a flat color and a transform. */
   add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, pos: [number, number, number] = [0, 0, 0], rot: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1]): void {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     geo.dispose();
-    for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
+    for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal' && !(this.keepUv && key === 'uv')) g.deleteAttribute(key);
     const m = new THREE.Matrix4().compose(
       new THREE.Vector3(...pos),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)),
