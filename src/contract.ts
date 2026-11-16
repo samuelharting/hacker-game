@@ -73,6 +73,7 @@ export interface GameState {
   ending: 'expose' | 'dark' | 'flip' | null; // finale choice (room + ending screen react to it)
   pcap: PcapView | null; // packet viewer ("sharkfin") state, synced to pop-outs and the den CRT
   ghost: GhostMemory; // ghost's long-term memory (past cases + how often you caught its slips)
+  resets: number; // bumps on every new game (boot menu, ending card, terminal `reset`) so the den can replay the cold open; kept across load, never saved
 }
 
 /** What ghost remembers across contracts. Plain JSON, saved with the campaign. */

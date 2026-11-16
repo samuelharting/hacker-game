@@ -28,7 +28,7 @@ let autosave: Autosave<ReturnType<typeof createEngine>> | null = null;
 const bootMenu = saved ? {
   summary: saveSummary(saved, Object.keys(saved.forum).length),
   onContinue: () => { autosave?.game.dispatch({ type: 'load', save: saved }); autosave?.enable(); },
-  onNewGame: () => { autosave?.clear(); autosave?.enable(); autosave?.game.dispatch({ type: 'reset' }); den?.intro(); },
+  onNewGame: () => { autosave?.clear(); autosave?.enable(); autosave?.game.dispatch({ type: 'reset' }); }, // the cold open follows the reset (see callbacks.state)
 } : undefined;
 const desktop = createDesktop(root, popoutId, action => bridge.dispatch(action), id => bridge.popout(id), bootMenu);
 // The 3D den is the main view on the main tab. Pop-outs stay plain 2D windows.
@@ -52,8 +52,14 @@ if (!popoutId) {
     }, { once: true });
   }
 }
+// every new game (boot menu, ending card, terminal `reset`) replays the cold open; Continue/load never bumps it
+let lastResets = 0;
 const callbacks = {
-  state: (s: Parameters<typeof desktop.state>[0]) => { desktop.state(s); den?.state(s); },
+  state: (s: Parameters<typeof desktop.state>[0]) => {
+    desktop.state(s);
+    den?.state(s);
+    if (s.resets > lastResets) { lastResets = s.resets; den?.intro(); }
+  },
   popped: desktop.popped,
   connection: desktop.connection,
   notify: desktop.notify,

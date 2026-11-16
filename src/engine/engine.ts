@@ -125,6 +125,7 @@ function freshState(): GameState {
     ending: null,
     ai: { mode: 'sim', configured: null, model: 'deepseek/deepseek-chat', tokens: 0, requests: 0, cap: 30, pending: false },
     ghost: freshMemory(),
+    resets: 0,
   };
 }
 
@@ -769,7 +770,7 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
         s.terminal = [];
         return;
       case 'reset':
-        s = { ...freshState(), ai: s.ai };
+        s = { ...freshState(), ai: s.ai, resets: s.resets + 1 };
         w = freshInternal();
         out('new identity loaded. old save wiped.', 'sys');
         return;
@@ -1329,7 +1330,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         break;
       }
       case 'reset':
-        s = { ...freshState(), ai: s.ai };
+        s = { ...freshState(), ai: s.ai, resets: s.resets + 1 };
         w = freshInternal();
         webcamTimer = 0;
         break;
@@ -1337,7 +1338,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         s.flags = a.op === 'look' ? { ...s.flags, tutLooked: true } : a.op === 'skip' ? { ...s.flags, tutSkipped: true } : { ...s.flags, tutSkipped: false, tutDone: false };
         break;
       case 'load':
-        s = { ...applySave(freshState(), a.save), ai: s.ai };
+        s = { ...applySave(freshState(), a.save), ai: s.ai, resets: s.resets };
         savedNg = Object.fromEntries(INVESTIGATIONS.filter((m) => m.ngPlus && (a.save.forum[m.id] === 'done' || (a.save.forum[m.id] === 'taken' && a.save.job?.id === m.id))).map((m) => [m.id, a.save.forum[m.id] as 'done' | 'taken']));
         w = freshInternal();
         webcamTimer = 0;
