@@ -15,6 +15,8 @@ export interface DenHost {
   /** Full 2D desktop (multi-window, pop-outs). */
   desktop(): void;
   dispatch(a: Action): void;
+  /** Where the focused CRT's glass is on screen (px), so the real window sits on it. null = not focused. */
+  screenRect(r: { x: number; y: number; w: number; h: number } | null): void;
 }
 
 export interface Den {
@@ -176,7 +178,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   scene.add(poster);
 
   // ---------------- screens ----------------
-  const screens = new Map<ScreenId, { screen: Screen; mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; normal: THREE.Vector3; center: THREE.Vector3; width: number }>();
+  const screens = new Map<ScreenId, { screen: Screen; mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; normal: THREE.Vector3; center: THREE.Vector3; width: number; height: number }>();
   const curvedPlane = (w: number, h: number) => {
     const g = new THREE.PlaneGeometry(w, h, 12, 9);
     const p = g.attributes.position as THREE.BufferAttribute;
@@ -198,7 +200,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     mesh.rotation.y = m.ry;
     mesh.userData.screen = m.id;
     scene.add(mesh);
-    screens.set(m.id, { screen, mesh, mat, normal, center: m.pos.clone(), width: sw });
+    screens.set(m.id, { screen, mesh, mat, normal, center: m.pos.clone(), width: sw, height: sw * 0.75 });
   }
   // laptop lid + screen
   {
@@ -220,7 +222,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     const center = new THREE.Vector3();
     face.getWorldPosition(center);
     const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(face.getWorldQuaternion(new THREE.Quaternion()));
-    screens.set('map', { screen, mesh: face, mat, normal, center, width: 0.32 });
+    screens.set('map', { screen, mesh: face, mat, normal, center, width: 0.32, height: 0.2 });
   }
   // webcam LEDs (center CRT cam + laptop)
   const ledMat = new THREE.MeshBasicMaterial({ color: '#2a1512' });
@@ -419,6 +421,24 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
 
   // ---------------- state + interaction ----------------
   let mode: Mode = 'room';
+  let focusScreen: ScreenId = 'terminal';
+  let lastRect = '';
+  /** Project the focused screen's glass to pixels and hand it to the desktop. */
+  function syncRect() {
+    const sc = screens.get(focusScreen);
+    if (!sc) return;
+    sc.mesh.updateMatrixWorld();
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const v = new THREE.Vector3((cx * sc.width) / 2, (cy * sc.height) / 2, 0).applyMatrix4(sc.mesh.matrixWorld).project(camera);
+      xs.push((v.x * 0.5 + 0.5) * window.innerWidth);
+      ys.push((-v.y * 0.5 + 0.5) * window.innerHeight);
+    }
+    const r = { x: Math.round(Math.min(...xs)), y: Math.round(Math.min(...ys)), w: Math.round(Math.max(...xs) - Math.min(...xs)), h: Math.round(Math.max(...ys) - Math.min(...ys)) };
+    const key = JSON.stringify(r);
+    if (key !== lastRect) { lastRect = key; host.screenRect(r); }
+  }
   let syncNavFn: () => void = () => {};
   let state: GameState | null = null;
   let dirty = true;
@@ -447,7 +467,9 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   function setMode(next: Mode) {
     mode = next;
     layer.dataset.mode = next;
-    layer.classList.toggle('is-hidden', next === 'desktop' || next === 'focus');
+    layer.classList.toggle('is-hidden', next === 'desktop');
+    layer.classList.toggle('is-focus', next === 'focus');
+    if (next !== 'focus') { lastRect = ''; host.screenRect(null); }
     renderer!.domElement.style.cursor = '';
     tipEl.hidden = true;
     syncNavFn();
@@ -456,8 +478,11 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   function zoomInto(id: ScreenId | 'center', win: WindowId) {
     if (mode !== 'room') return;
     const s = screens.get(id === 'center' ? 'terminal' : id)!;
-    const dist = (s.width * 1.05) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.min(1, camera.aspect / 1.333);
-    const to = s.center.clone().addScaledVector(s.normal, Math.max(0.18, dist * 0.9));
+    // stay in the room: the glass fills most of the view, bezel + desk + glow still around it
+    const tanH = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const dist = Math.max(s.height / 0.8 / tanH, s.width / 0.86 / (tanH * camera.aspect));
+    const to = s.center.clone().addScaledVector(s.normal, Math.max(0.12, dist));
+    focusScreen = id === 'center' ? 'terminal' : id;
     zoom = { from: camera.position.clone(), to, fromLook: lookTarget(new THREE.Vector3(), yaw, pitch), toLook: s.center.clone(), k: 0, id: win };
     setMode('zoom-in');
   }
@@ -673,7 +698,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     t += dt;
-    if (mode === 'desktop' || mode === 'focus') return; // room is covered: don't spend GPU on it
+    if (mode === 'desktop') return; // room is covered: don't spend GPU on it
     if (mode === 'gym' && gym) {
       gym.update(dt);
       gym.render(renderer!);
@@ -697,9 +722,10 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       camera.position.lerpVectors(zoom.from, zoom.to, e);
       look.lerpVectors(zoom.fromLook, zoom.toLook, e);
       camera.lookAt(look);
-      if (zoom.k >= 1) {
+      if (mode === 'focus') syncRect();
+      else if (zoom.k >= 1) {
         if (mode === 'zoom-in') {
-          if (host.focus(zoom.id)) setMode('focus');
+          if (host.focus(zoom.id)) { setMode('focus'); syncRect(); }
           else {
             zoom = { from: zoom.to, to: SEAT.clone(), fromLook: zoom.toLook, toLook: lookTarget(new THREE.Vector3(), yaw, pitch), k: 0, id: zoom.id };
             setMode('zoom-out');

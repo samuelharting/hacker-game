@@ -367,9 +367,23 @@ h1, h2, h3, p { margin: 0; }
 .desktop.view-den { position: fixed; inset: 0; z-index: 2; background: transparent; pointer-events: none; }
 .desktop.view-den > :not(.toast):not(.event-banner) { visibility: hidden; }
 .desktop.view-den .backdrop-canvas { display: none; }
-.desktop.view-focus { position: fixed; inset: 0; z-index: 2; background: rgba(6, 8, 12, 0.8); animation: focus-in 220ms steps(4); }
-.desktop.view-focus .backdrop-canvas, .desktop.view-focus .desktop-heading, .desktop.view-focus .desktop-status, .desktop.view-focus .taskbar { display: none; }
-.desktop.view-focus .workspace { margin: 14px max(14px, 6vw) 64px; }
+/* focus = zoomed into a 3D CRT: the room keeps rendering, the real window sits on the glass */
+.desktop.view-focus { position: fixed; inset: 0; z-index: 2; background: transparent; pointer-events: none; }
+.desktop.view-focus > .workspace, .desktop.view-focus > .focus-back, .desktop.view-focus > .toast, .desktop.view-focus > .disconnected-banner { pointer-events: auto; }
+.desktop.view-focus .backdrop-canvas, .desktop.view-focus .desktop-heading, .desktop.view-focus .desktop-status, .desktop.view-focus .taskbar, .desktop.view-focus .topbar, .desktop.view-focus > .crt-overlay { display: none; }
+.desktop.view-focus .workspace { position: fixed; margin: 0; left: var(--crt-x); top: var(--crt-y); width: var(--crt-w); height: var(--crt-h); border-radius: 2.2% / 3%; overflow: hidden; animation: crt-on 260ms ease-out;
+  box-shadow: 0 0 0 2px #0b0d10, 0 0 60px 6px rgba(150, 185, 160, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.04); }
+.desktop.view-focus:not(.has-rect) .workspace { visibility: hidden; }
+.desktop.view-focus .workspace { background: #0a0d12; }
+.desktop.view-focus .workspace .app-window { border: 0; box-shadow: none; background: #0a0d12; }
+/* glass: scanlines, bulge vignette, faint reflection; never eats clicks */
+.desktop.view-focus .workspace::after { content: ''; position: absolute; inset: 0; z-index: 99999; pointer-events: none; border-radius: inherit;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse 75% 70% at 50% 50%, transparent 62%, rgba(0, 0, 0, 0.5) 100%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, transparent 32%);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6), inset 0 0 6px rgba(160, 200, 170, 0.25); }
+@keyframes crt-on { 0% { opacity: 0; transform: scaleY(0.02); filter: brightness(3); } 55% { opacity: 1; transform: scaleY(1); filter: brightness(1.6); } 100% { filter: brightness(1); } }
 .focus-back { display: none; }
 .desktop.view-focus .focus-back { display: block; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 99997; background: var(--bone); color: var(--bg); border: 0; padding: 8px 18px; font-family: var(--pixel); font-size: 25px; box-shadow: 4px 4px 0 #05070a; }
 .room-button { border: 1px solid var(--line-2); background: transparent; color: var(--text-2); padding: 3px 10px; font-size: 15px; margin-left: 10px; }
@@ -437,3 +451,5 @@ h1, h2, h3, p { margin: 0; }
 .dock-app::before { color: var(--win); }
 .dock-app.is-focused { background: var(--win); border-color: var(--win); color: #0b0e14; }
 .dock-app.is-focused::before { color: #0b0e14; }
+.den-layer.is-focus .den-hint, .den-layer.is-focus .den-tip { display: none; }
+.den-nav[data-mode="focus"] .den-use, .desktop.view-focus .resize-grip { display: none; }

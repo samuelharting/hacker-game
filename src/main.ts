@@ -26,6 +26,7 @@ if (!popoutId) {
     room: () => { desktop.setView('den'); },
     desktop: () => { desktop.setView('desktop'); },
     dispatch: action => bridge.dispatch(action),
+    screenRect: r => desktop.setScreenRect(r),
   });
   desktop.setView(den ? 'den' : 'desktop');
 }

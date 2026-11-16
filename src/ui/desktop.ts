@@ -192,6 +192,17 @@ export function createDesktop(root: HTMLElement, standalone: WindowId | null, di
       if (view === 'desktop') manager.focus('terminal');
       return true;
     },
+    /** Pin the solo window onto the 3D CRT glass (px rect), or release it. */
+    setScreenRect(r: { x: number; y: number; w: number; h: number } | null) {
+      desktop.classList.toggle('has-rect', !!r);
+      if (!r) return;
+      desktop.style.setProperty('--crt-x', `${r.x}px`);
+      desktop.style.setProperty('--crt-y', `${r.y}px`);
+      desktop.style.setProperty('--crt-w', `${r.w}px`);
+      desktop.style.setProperty('--crt-h', `${r.h}px`);
+      // text scales with the glass so a small screen (the laptop) still reads like the same machine
+      desktop.style.setProperty('--crt-scale', String(Math.max(0.62, Math.min(1, r.h / 820))));
+    },
     connection(connected: boolean) {
       disconnected.hidden = connected || !standalone;
       relay.textContent = connected ? '● RELAY ONLINE' : '○ RELAY OFFLINE';
