@@ -2,16 +2,20 @@
 
 Every mission is a fictional story job solved with **technical CTF-style puzzles** (TryHackMe/picoCTF level) run on in-memory game data with a fake shell toolkit. Targets are cartoon villains or harmless pranks. Every debrief ends with a short real-world lesson for defenders.
 
-| # | Contract | Client | Technical puzzle (CTF style, fake in-memory data) | Debrief lesson |
-|---|----------|--------|-----------------|----------------|
-| 1 | Neon Gym TVs (done) | leglday_larry | scan, open share, read creds in notes, trace meter, on-site sticky note | default passwords, guest network isolation, logging |
-| 2 | Pirate Radio: get the song on KZAP 99.1 at midnight | dj_static | read scan output (ports, services, fictional versions) to pick the right box; `base64 -d` / hex-decode a config to get the stream key | change management, secrets in config files |
-| 3 | Arcade Kingpin: Pixel Palace owner fakes high scores | coin_op_carla | log forensics with `grep`, `sort`, `uniq -c`, `awk`-lite on score logs; a `SELECT` on the fake scores DB to find impossible rows (posted while closed, inhuman combos) | audit logs, data integrity, tamper evidence |
-| 4 | Festival Lights: make the rig spell a message on the drop | glowstick_gang | find default creds in a fake device manual (`strings`, `find`); read a fake packet capture of a cleartext console protocol to pull the password | default creds on OT/stage gear, cleartext protocols |
-| 5 | MoonDaddy Scam: fake crypto giveaway on the forum | the_undercity_mods | OSINT pivots across fake profiles; identify a hash type; build a wordlist from clues and run the game-side cracker | phishing red flags, password reuse, hash strength |
-| 6 | Parking Garage: car locked in, gate closes at 2am | late_night_lena | on-site 3D: piece together the keypad code from clues; avoid the guard's flashlight | physical security |
-| 7 | Rival's Hideout: "r" | ??? | cipher chain (XOR, Vigenere); permissions puzzle on a fake filesystem (`ls -la`, sudo-style rules) to reach his notes | least privilege, defense in depth |
-| 8 | Finale: The Agency | the client who set you up | multi-stage heist reusing every tool under one long trace meter | incident response |
+## Mission style: investigations (2026-11-15 night redesign)
+After the gym job, missions are **investigations**. The client is the owner or the victim of a system, and the player digs through evidence with the real toolkit (grep, sort, uniq, sql, pcap, hashid, base64), with ghost as the AI copilot doing triage. This is how AI really gets used in security work (SOC triage, forensics, threat hunting). The underground vibe stays: the board, XMR payouts, the rival watching, and trace = the culprit noticing you digging.
+
+| # | Contract | Client | Investigation | Lesson |
+|---|----------|--------|---------------|--------|
+| 1 | Neon Gym TVs (done) | leglday_larry | (original job, unchanged) | default passwords, guest isolation, logging |
+| 2 | Arcade Kingpin: someone is posting fake high scores at Pixel Palace | coin_op_carla (owner) | grep/sort/uniq on score logs, `sql` on the scores table to find impossible rows, then name the culprit | audit logs, data integrity |
+| 3 | MoonDaddy: a fake giveaway account is scamming forum users | the_undercity_mods | OSINT across fake profiles, base64 in a bio, `hashid` on a leaked hash to link the accounts, then write up the evidence | phishing red flags, verification |
+| 4 | Dead Air: someone keeps hijacking KZAP 99.1's midnight slot | dj_static (station) | `pcap read`/`follow` to find the rogue stream source, then trace it to a config with a decoded key | secrets in configs, change control |
+| 5 | Festival Glitch: the light rig glitches before the drop | glowstick_gang (crew) | `find`/`strings` across controller files to spot the misconfigured unit and the default creds left on it, before showtime | default creds on stage/OT gear |
+| 6 | Parking Garage (on-site 3D) | late_night_lena | deduce the keypad code from clues and avoid the guard's flashlight | physical security |
+| 7 | Who Set You Up (finale) | you | investigate your own case: logs, captures, hashes and DB records across every earlier job, leading to the client who framed you. Endings: Expose / Go dark / Flip | incident response |
+
+Parked for later: break-in style jobs and the prompt-injection job.
 
 ## Fake-shell toolkit (engine, in-memory files only)
 `grep`, `sort`, `uniq -c`, `head`/`tail`, `wc`, `base64 -d`, `xxd`/hex decode, `strings`, `file`, `hashid` (identify hash type), `crack <hash> <wordlist>` (game-side, against in-memory wordlists), `find`, `ls -la` with permissions, `sql "<SELECT ...>"` (SQL-lite on fake tables), `pcap read` (fake capture viewer), pipes `|`.
