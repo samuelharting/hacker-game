@@ -19,6 +19,7 @@ export interface Gym {
   dispose(): void;
   /** dev/test only */
   debugPose(x: number, z: number, yaw: number, pitch: number): void;
+  debugGuard?(): { x: number; z: number; yaw: number };
 }
 
 interface Box { minX: number; maxX: number; minZ: number; maxZ: number }

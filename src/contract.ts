@@ -135,6 +135,7 @@ export type Action =
   | { type: 'tick'; dt: number }
   | { type: 'onsite'; event: 'start' | 'foundNote' | 'busted' | 'leave' }
   | { type: 'buy'; id: string }
+  | { type: 'garage'; event: 'start' | 'note' | 'spotted' | 'code' | 'leave'; value?: string }
   | { type: 'setGhostMode'; mode: 'sim' | 'real' }
   | { type: 'pcap'; op: 'filter' | 'select' | 'follow' | 'close'; value?: string | number | null }
   | { type: 'aiInfo'; configured: boolean; model?: string; cap?: number }

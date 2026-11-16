@@ -11,6 +11,7 @@ import { neonGuestCapture, pcapNode } from './captures';
 import { resolve, type Packet } from './shell';
 import { INVESTIGATIONS } from './missions';
 import type { ClueEvent, Investigation } from './missions/types';
+import { GARAGE_ID, GARAGE_NOTES, GARAGE_PAYOUT, GARAGE_REP, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE, checkCode, garageDebrief, garagePost } from './missions/garage';
 
 /** Verbs the real-model ghost may run. Every pipe stage is checked. No reset/buy/tv/cleanup/accuse. */
 export const AI_VERBS = [...SHELL_COMMANDS, 'scan', 'nmap', 'connect', 'login', 'disconnect', 'logs', 'status'];
@@ -58,6 +59,7 @@ export interface Internal {
   relay: VFS; // your own box
   cwd: Record<string, string>; // per host id ('relay' = your box)
   fsCache: Record<string, VFS>; // built lazily per host
+  garage: { notes: Set<string>; opened: boolean; spotted: number; wrong: number } | null; // on-site garage job
 }
 
 function freshState(): GameState {
@@ -95,6 +97,7 @@ function freshState(): GameState {
         status: 'open',
       },
       ...INVESTIGATIONS.map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
+      { id: GARAGE_ID, ...garagePost, status: 'locked' as const },
       {
         id: 'rival',
         handle: '???',
@@ -150,6 +153,7 @@ function freshInternal(hosts: Host[] = neonGymHosts()): Internal {
     relay: relayFs(),
     cwd: {},
     fsCache: {},
+    garage: null,
   };
 }
 
@@ -262,11 +266,12 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.log = [];
     s.event = null;
     s.pcap = null;
-    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, caseBlown: false };
+    s.flags = { ...s.flags, foundCreds: false, onsiteBusted: false, tvsHacked: false, caseBlown: false, garageOpen: false, onsite: false };
     s.forum = s.forum.map((p) => (p.id === id ? { ...p, status: 'taken' } : p));
     s.activeJobId = id;
     s.jobPhase = 'briefed';
     if (def) return takeInvestigation(def, post.title);
+    if (id === GARAGE_ID) return takeGarage(post.title);
     s.objectives = [
       { id: 'recon', text: 'map the guest network', done: false },
       { id: 'creds', text: 'get into the signage controller', done: false },
@@ -283,6 +288,69 @@ export function createEngine(): Engine & { _internal(): Internal } {
     }
     syncMap();
   }
+
+  function takeGarage(title: string) {
+    w.garage = { notes: new Set(), opened: false, spotted: 0, wrong: 0 };
+    s.objectives = [
+      { id: 'notes', text: 'find the 3 notes about the cage code', done: false },
+      { id: 'cage', text: 'open the staff cage keypad on level 3', done: false },
+      { id: 'out', text: 'get back to the stairwell', done: false },
+    ];
+    out(`[contract accepted] ${title}`, 'ok');
+    out('on-site job. press `g` in the room to drive to halfmoon parking. trace here = how suspicious dale the guard is.', 'sys');
+    out('stay out of his flashlight. people who write codes down usually write them down more than once.', 'sys');
+    say({ from: 'model', text: "no network on this one, i'm just in your earpiece. read every note you find, the code is in the pieces. type `notes` to see what you've got." });
+    syncMap();
+  }
+
+  function garageEvent(event: 'start' | 'note' | 'spotted' | 'code' | 'leave', value?: string) {
+    const g = w.garage;
+    if (!g || s.activeJobId !== GARAGE_ID || s.jobPhase === 'paid' || s.jobPhase === 'burned') return;
+    if (event === 'start') {
+      s.jobPhase = 'inside';
+      s.flags = { ...s.flags, onsite: true };
+      out('[on site] 1:40 AM. halfmoon parking, level 3. sodium lights, one guard, one flashlight.', 'sys');
+    } else if (event === 'note') {
+      const n = GARAGE_NOTES.find((x) => x.id === value);
+      if (!n || g.notes.has(n.id)) return;
+      g.notes.add(n.id);
+      out(`[note ${g.notes.size}/3] ${n.where}: "${n.text}"`, 'ok');
+      if (g.notes.size === 3) {
+        objective('notes');
+        say({ from: 'model', text: 'that is all three. put the rules together and only one code fits. work out the last missing digit.' });
+      }
+    } else if (event === 'spotted') {
+      g.spotted++;
+      addTrace(GARAGE_SPOT_TRACE);
+      out(`[on site] dale's flashlight hit you. "hello? who's there?" (suspicion +${GARAGE_SPOT_TRACE})`, 'err');
+    } else if (event === 'code') {
+      if (g.opened) return;
+      const r = checkCode(value ?? '');
+      if (r === 'invalid') return out('[keypad] it wants 4 digits.', 'warn');
+      if (r === 'wrong') {
+        g.wrong++;
+        addTrace(GARAGE_WRONG_TRACE);
+        out(`[keypad] ${value}: BEEP BEEP. wrong code. that was loud. (suspicion +${GARAGE_WRONG_TRACE})`, 'err');
+        return;
+      }
+      g.opened = true;
+      objective('cage');
+      s.flags = { ...s.flags, garageOpen: true };
+      out(`[keypad] ${value}: green light. the cage door clicks open. photo taken for lena. now get to the stairwell.`, 'ok');
+    } else if (event === 'leave') {
+      s.flags = { ...s.flags, onsite: false };
+      if (g.opened) {
+        objective('out');
+        out('[on site] down the stairwell and out. dale is still doing his loop.', 'sys');
+        out('late_night_lena: you got into the cage?? with dale on shift?', 'ok');
+        out('late_night_lena: ok. new codes, no notes, and dale gets a second route. thank you (i think).', 'ok');
+        return finishJob();
+      }
+      s.jobPhase = 'briefed';
+      out('[on site] you slip back out. the cage is still shut. press `g` in the room to go back in.', 'sys');
+    }
+  }
+
 
   function takeInvestigation(def: Investigation, title: string) {
     s.objectives = [...def.objectives.map((o) => ({ ...o, done: false })), { id: 'accuse', text: 'name the culprit (`accuse <name>`)', done: false }];
@@ -307,6 +375,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
 
   function doEvidence() {
     const m = w.mission;
+    const g = w.garage;
+    if (g) return out(['notes about the cage code:', ...GARAGE_NOTES.map((n) => `  [${g.notes.has(n.id) ? 'x' : ' '}] ${g.notes.has(n.id) ? `${n.where}: "${n.text}"` : '???'}`), g.opened ? 'cage: OPEN' : 'cage: shut'].join('\n'), 'sys');
     if (!m) return out('no investigation running.', 'warn');
     out([`case notes: ${m.post.title}`, ...m.clues.map((c) => `  [${w.found.has(c.id) ? 'x' : ' '}] ${w.found.has(c.id) ? c.note : '???'}`), `suspects: ${m.suspects.join(', ')}`, w.found.size ? '' : 'nothing yet. dig.'].filter(Boolean).join('\n'), 'sys');
   }
@@ -338,7 +408,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
     const m = w.mission;
     const id = s.activeJobId;
     const post = s.forum.find((p) => p.id === id);
-    const pay = m ? m.payout : PAYOUT;
+    const g = w.garage;
+    const pay = m ? m.payout : g ? GARAGE_PAYOUT : PAYOUT;
     s.jobPhase = 'paid';
     s.traceRate = 0;
     w.connected = null;
@@ -347,22 +418,23 @@ export function createEngine(): Engine & { _internal(): Internal } {
     if (!m) objective('out');
     out(`[payout] +${pay} XMR from ${post?.handle ?? 'the client'}`, 'ok');
     const before = titleFor(s.rep);
-    const gain = m ? m.rep + (s.trace < 30 ? 1 : 0) + (w.caughtSlips ? 1 : 0) : 3 + (w.logsWiped ? 1 : 0) + (s.trace < 20 ? 1 : 0);
+    const gain = m ? m.rep + (s.trace < 30 ? 1 : 0) + (w.caughtSlips ? 1 : 0) : g ? GARAGE_REP + (g.spotted === 0 ? 1 : 0) : 3 + (w.logsWiped ? 1 : 0) + (s.trace < 20 ? 1 : 0);
     s.rep += gain;
     out(`[rep] +${gain}  ·  you are now: ${titleFor(s.rep)}`, 'ok');
     if (titleFor(s.rep) !== before) say({ from: 'sys', text: `board admin: congrats on the promotion, ${titleFor(s.rep)}. the black market tab is open to you now.` });
     unlock('first');
     if (!w.askedGhost) unlock('solo');
     if (s.trace < 20) unlock('quiet');
-    if (!m) {
+    if (g) unlock('onfoot');
+    if (!m && !g) {
       if (w.logsWiped) unlock('clean');
       if (w.foundOnsite) unlock('onfoot');
     }
     s.event = null;
     s.pcap = null; // give the right CRT back to the contract board
-    s.debrief = m ? m.debrief({ found: w.found, win: true, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : buildDebrief();
+    s.debrief = m ? m.debrief({ found: w.found, win: true, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : g ? garageDebrief({ ...g, win: true }) : buildDebrief();
     unlockPosts();
-    if (m) return;
+    if (m || g) return;
     // story beat
     s.flags = { ...s.flags, webcam: true };
     webcamTimer = 7;
@@ -378,13 +450,14 @@ export function createEngine(): Engine & { _internal(): Internal } {
     s.traceRate = 0;
     w.connected = null;
     s.forum = s.forum.map((p) => (p.id === s.activeJobId ? { ...p, status: 'done' } : p));
-    if (m && !wrongCall) for (const l of m.burnText) out(l, 'err');
+    if (w.garage) { out('!!! dale called it in on his radio. you walk out fast. test failed.', 'err'); s.flags = { ...s.flags, onsite: false }; }
+    else if (m && !wrongCall) for (const l of m.burnText) out(l, 'err');
     else if (!m) out('!!! TRACE COMPLETE. relay severed. you got burned.', 'err');
     if (!wrongCall) unlock('burned');
     s.event = null;
     say({ from: 'model', text: wrongCall ? "wrong name. the real one heard us coming. read the debrief, then `retry`." : "we're burned. pull the plug. read the debrief, then `retry` and try a quieter route." });
     s.pcap = null;
-    s.debrief = m ? m.debrief({ found: w.found, win: false, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : buildDebrief();
+    s.debrief = m ? m.debrief({ found: w.found, win: false, accused: w.accused, ghostSlips: w.ghostSlips, caughtSlips: w.caughtSlips, trace: s.trace }) : w.garage ? garageDebrief({ ...w.garage, win: false }) : buildDebrief();
   }
 
   /** Contracts open up as your rep grows. */
@@ -1049,6 +1122,9 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         break;
       case 'onsite':
         onsite(a.event);
+        break;
+      case 'garage':
+        garageEvent(a.event, a.value);
         break;
       case 'buy':
         buy(a.id);

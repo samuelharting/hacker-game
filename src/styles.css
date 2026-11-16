@@ -409,6 +409,23 @@ h1, h2, h3, p { margin: 0; }
 .gym-help { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); font-size: 15px; color: var(--text-2); background: rgba(11,14,20,0.6); padding: 6px 12px; }
 .gym-fade { position: absolute; inset: 0; background: #000; opacity: 1; transition: opacity 700ms; }
 .gym-fade.out { opacity: 0; }
+/* on-site garage: note card, keypad, guard alert (muted sodium palette) */
+.garage-notes { display: block; margin-top: 6px; font-size: 14px; color: var(--text-2); }
+.garage-hud .gym-objective { border-left-color: #c98a3a; }
+.garage-alert { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); font-family: var(--pixel); font-size: 54px; color: #f0d9a0; text-shadow: 0 0 18px rgba(240,200,120,0.6), 3px 3px 0 #000; letter-spacing: 2px; }
+.garage-note-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-1.5deg); width: min(440px, 86vw); padding: 22px 26px 16px; background: #e6d9a8; color: #241f17; box-shadow: 8px 8px 0 rgba(0,0,0,0.55); pointer-events: auto; }
+.garage-note-card .gym-label { color: #6b5a33; font-size: 13px; }
+.garage-note-card p { margin: 10px 0 14px; font-family: 'Comic Sans MS', 'Segoe Print', cursive; font-size: 24px; line-height: 1.3; }
+.garage-note-card small { color: #6b5a33; font-size: 13px; }
+.garage-keypad { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 250px; padding: 16px; background: #1c1d1f; border: 2px solid #3a3b3e; box-shadow: 8px 8px 0 rgba(0,0,0,0.6); pointer-events: auto; text-align: center; }
+.garage-keypad .kp-head { font-size: 13px; letter-spacing: 3px; color: #9a978a; margin-bottom: 8px; }
+.garage-keypad .kp-display { font-family: var(--pixel); font-size: 48px; letter-spacing: 12px; background: #1d2b1d; color: #9fd08a; padding: 2px 0 0 12px; margin-bottom: 12px; border: 1px solid #2f4a2f; }
+.garage-keypad .kp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.garage-keypad button { font-family: var(--pixel); font-size: 30px; padding: 6px 0; background: #8d897b; color: #16140f; border: 0; box-shadow: 0 3px 0 #4a473f; cursor: pointer; }
+.garage-keypad button:active { transform: translateY(2px); box-shadow: 0 1px 0 #4a473f; }
+.garage-keypad small { color: #77746a; font-size: 12px; }
+.garage-keypad.kp-err .kp-display { color: #e06a55; background: #2b1a17; border-color: #5a2a22; animation: kp-shake 260ms; }
+@keyframes kp-shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 
 /* ---- window sizing + layout tools ---- */
 .app-window { resize: none; }

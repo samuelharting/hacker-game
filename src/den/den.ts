@@ -6,6 +6,7 @@ import { titleFor } from '../contract';
 import { Baker, canvasTexture, makeRenderer } from '../three/build';
 import { Screen, type ScreenId } from './screens';
 import { createGym, type Gym } from './gym';
+import { createGarage } from './garage';
 
 export interface DenHost {
   /** Show one real window full-size over the room. Returns false if it's popped out. */
@@ -507,6 +508,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   function startGym() {
     if (!state || gym) return;
     if (!canGoOnsite(state)) return;
+    if (state.activeJobId === 'parking-garage') return startGarage();
     if (mode === 'focus' || mode === 'desktop') host.room();
     zoom = null;
     camera.position.copy(SEAT);
@@ -529,10 +531,34 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     }, 900);
   }
 
-  function endGym() {
+  function startGarage() {
+    if (mode === 'focus' || mode === 'desktop') host.room();
+    zoom = null;
+    camera.position.copy(SEAT);
+    setMode('room');
+    titleEl.hidden = false;
+    titleEl.innerHTML = '<span>HALFMOON PARKING</span><small>1:40 AM // level 3 // one guard, one flashlight</small>';
+    fadeEl.classList.add('on');
+    host.dispatch({ type: 'garage', event: 'start' });
+    setTimeout(() => {
+      gym = createGarage(layer, {
+        note: (id) => host.dispatch({ type: 'garage', event: 'note', value: id }),
+        spotted: () => host.dispatch({ type: 'garage', event: 'spotted' }),
+        code: (code) => host.dispatch({ type: 'garage', event: 'code', value: code }),
+        leave: () => endGym('garage'),
+      }, state!);
+      gym.resize(window.innerWidth, window.innerHeight);
+      setMode('gym');
+      layer.classList.add('in-gym');
+      fadeEl.classList.remove('on');
+      setTimeout(() => (titleEl.hidden = true), 1800);
+    }, 900);
+  }
+
+  function endGym(kind: 'gym' | 'garage' = 'gym') {
     fadeEl.classList.add('on');
     setTimeout(() => {
-      host.dispatch({ type: 'onsite', event: 'leave' });
+      host.dispatch(kind === 'garage' ? { type: 'garage', event: 'leave' } : { type: 'onsite', event: 'leave' });
       gym?.dispose();
       gym = null;
       layer.classList.remove('in-gym');
@@ -542,7 +568,9 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     }, 500);
   }
 
-  const canGoOnsite = (s: GameState) => s.activeJobId === 'neon-gym' && s.jobPhase !== 'paid' && s.jobPhase !== 'burned' && !s.flags.foundCreds && !s.flags.onsiteBusted;
+  const canGoOnsite = (s: GameState) =>
+    s.jobPhase !== 'paid' && s.jobPhase !== 'burned' &&
+    ((s.activeJobId === 'neon-gym' && !s.flags.foundCreds && !s.flags.onsiteBusted) || (s.activeJobId === 'parking-garage' && !s.flags.onsite));
 
   const onMouseMove = (e: MouseEvent) => {
     const r = renderer!.domElement.getBoundingClientRect();
