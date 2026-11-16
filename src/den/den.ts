@@ -921,6 +921,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   function setMode(next: Mode) {
     mode = next;
     layer.dataset.mode = next;
+    window.dispatchEvent(new CustomEvent('undercity:view', { detail: next })); // ambience follows where you are
     layer.classList.toggle('is-hidden', next === 'desktop');
     layer.classList.toggle('is-focus', next === 'focus');
     if (next !== 'focus') { lastRect = ''; host.screenRect(null); }
