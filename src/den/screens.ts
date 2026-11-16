@@ -37,7 +37,8 @@ export class Screen {
     ctx.fillRect(0, 0, w, h);
     if (this.id === 'terminal') drawTerminal(ctx, w, h, s, t);
     else if (this.id === 'ai') drawChat(ctx, w, h, s);
-    else if (this.id === 'forum') (s.pcap ? drawShark(ctx, w, h, s, t) : drawBoard(ctx, w, h, s, t));
+    else if (this.id === 'forum') drawBoard(ctx, w, h, s, t);
+    else if (s.pcap) drawShark(ctx, w, h, s, t); // the laptop runs the packet viewer while a capture is open
     else drawLaptop(ctx, w, h, s, t);
     // scanlines + slight vignette
     ctx.globalAlpha = 0.16;
@@ -187,25 +188,31 @@ function drawBoard(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameS
   ctx.fillText('THREAD', 20, 111);
   ctx.fillText('REWARD', w - 150, 111);
   let y = 124;
-  s.forum.forEach((p, i) => {
+  // rows shrink to fit every contract above the trace strip
+  const avail = h - 70 - y;
+  const rowH = Math.max(40, Math.min(64, Math.floor(avail / Math.max(1, s.forum.length))));
+  const k = rowH / 64;
+  const fit = Math.floor(avail / rowH);
+  const posts = s.forum.length > fit ? [...s.forum].sort((a, b) => order(a.status) - order(b.status)).slice(0, fit) : s.forum;
+  posts.forEach((p, i) => {
     ctx.fillStyle = i % 2 ? '#16140d' : '#1b180f';
-    ctx.fillRect(12, y, w - 24, 62);
-    ctx.font = `20px Verdana, sans-serif`;
+    ctx.fillRect(12, y, w - 24, rowH - 2);
+    ctx.font = `${Math.round(20 * Math.max(0.85, k))}px Verdana, sans-serif`;
     ctx.fillStyle = p.status === 'locked' ? '#6d6650' : p.status === 'done' ? '#86ab72' : '#f0c64a';
     const title = p.title.length > 30 ? `${p.title.slice(0, 29)}…` : p.title;
-    ctx.fillText(title, 20, y + 26);
+    ctx.fillText(title, 20, y + 26 * k);
     const tw = ctx.measureText(title).width;
-    ctx.fillRect(20, y + 30, tw, 2);
-    ctx.font = `16px Verdana, sans-serif`;
+    ctx.fillRect(20, y + 26 * k + 4, tw, 2);
+    ctx.font = `${Math.round(16 * Math.max(0.85, k))}px Verdana, sans-serif`;
     ctx.fillStyle = '#7fb0e0';
-    ctx.fillText(p.handle, 20, y + 52);
+    ctx.fillText(p.handle, 20, y + 52 * k);
     ctx.fillStyle = '#c9a227';
-    ctx.font = `20px ${FONT}`;
-    ctx.fillText(`${p.payoutXmr.toFixed(2)}`, w - 150, y + 26);
-    ctx.font = `15px Verdana, sans-serif`;
+    ctx.font = `${Math.round(20 * Math.max(0.85, k))}px ${FONT}`;
+    ctx.fillText(`${p.payoutXmr.toFixed(2)}`, w - 150, y + 26 * k);
+    ctx.font = `${Math.round(15 * Math.max(0.85, k))}px Verdana, sans-serif`;
     ctx.fillStyle = '#8d8462';
-    ctx.fillText(p.status.toUpperCase(), w - 150, y + 50);
-    y += 64;
+    ctx.fillText(p.status.toUpperCase(), w - 150, y + 50 * k);
+    y += rowH;
   });
   // trace strip at the bottom (kept so the room still shows heat)
   const ty = h - 64;
@@ -222,6 +229,8 @@ function drawBoard(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameS
   }
   ctx.globalAlpha = 1;
 }
+
+const order = (st: string) => ({ taken: 0, open: 1, done: 2, locked: 3 } as Record<string, number>)[st] ?? 4;
 
 function drawLaptop(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameState, t: number) {
   // radar / tactical display
@@ -285,7 +294,7 @@ function drawShark(ctx: CanvasRenderingContext2D, w: number, h: number, s: GameS
   ctx.fillStyle = v.filter ? '#9be3a9' : '#6f6a78';
   ctx.fillText(v.filter ? v.filter : 'Apply a display filter ...', 18, 61);
   const colors: Record<string, [string, string]> = { HTTP: ['#1d3526', '#b7f0c0'], TLS: ['#24233a', '#c9c3f0'], DNS: ['#1b2c42', '#a9d4ff'], ARP: ['#37321c', '#f0e2a2'], TCP: ['#2a2238', '#d8c9ff'], UDP: ['#1b2c42', '#a9d4ff'] };
-  const rows = v.packets.slice(0, 13);
+  const rows = v.packets.slice(0, Math.max(4, Math.floor((h - 76 - 112) / 22)));
   ctx.font = `15px ${FONT}`;
   rows.forEach((p, i) => {
     const y = 76 + i * 22;

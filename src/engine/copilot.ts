@@ -13,6 +13,7 @@ export interface CopilotCtx {
   exec: (line: string) => ShellResult; // quiet run, used to read results before answering
   sloppy: boolean; // true = this answer gets the slightly wrong flag
   lastSlip: CopilotReply | null; // the previous sloppy answer, for "are you sure?"
+  focus?: string; // folder of the case you're on: its files win ties against old jobs' files
 }
 export interface CopilotReply {
   text: string;
@@ -38,10 +39,17 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
 
   const hashInMsg = raw.match(/\b([a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|\$2[aby]\$\S+)\b/i)?.[1];
   if (hashInMsg && has(t, 'crack', 'reverse', 'password')) {
-    const wl = Object.keys(c.fs).find((k) => /wordlist|rockyou|\.lst$/.test(k));
-    if (!wl) return { text: 'no wordlist on this box. go back to your relay, the wordlists live there.', run: [], why: '' };
-    const r = c.exec(`crack ${hashInMsg} ${wl}`);
-    return { text: r.ok && r.out.startsWith('[+]') ? `cracked it: ${r.out.split(' : ')[1]?.split(' ')[0]}.` : `no luck: ${r.out}`, run: [`hashid ${hashInMsg}`, `crack ${hashInMsg} ${wl}`], why: 'identify the hash type first, then try every word in the list against it.', explain: 'fast unsalted hashes like MD5 fall to wordlists in seconds. real systems use slow salted hashes (bcrypt, argon2).' };
+    // every wordlist on the box, the case's own lists first, big generic ones last
+    const lists = Object.keys(c.fs).filter((k) => /wordlist|rockyou|words|\.lst$/.test(k) && c.fs[k].kind !== 'pcap').sort((a, b) => Number(!!c.focus && b.startsWith(c.focus)) - Number(!!c.focus && a.startsWith(c.focus)) || Number(/rockyou/.test(b)) - Number(/rockyou/.test(a)));
+    if (!lists.length) return { text: 'no wordlist on this box. go back to your relay, the wordlists live there.', run: [], why: '' };
+    const run = [`hashid ${hashInMsg}`];
+    let r: ShellResult = { ok: false, out: '' };
+    for (const wl of lists.slice(0, 4)) {
+      run.push(`crack ${hashInMsg} ${q(rel(wl, c.cwd))}`);
+      r = c.exec(`crack ${hashInMsg} ${wl}`);
+      if (r.ok && r.out.startsWith('[+]')) break;
+    }
+    return { text: r.ok && r.out.startsWith('[+]') ? `cracked it${run.length > 2 ? ` on list ${run.length - 1}` : ''}: ${r.out.split(' : ')[1]?.split(' ')[0]}.` : `no luck on ${run.length - 1} list${run.length > 2 ? 's' : ''}: ${r.out}`, run, why: 'identify the hash type first, then try every word in the list against it.', explain: 'fast unsalted hashes like MD5 fall to wordlists in seconds. real systems use slow salted hashes (bcrypt, argon2).' };
   }
   if (hashInMsg || has(t, 'what hash', 'hash type', 'hashid', 'identify the hash')) {
     const h = hashInMsg ?? findHash(c);
@@ -77,7 +85,8 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
     return { text: rh.ok ? `not base64, it was hex: ${rh.out.slice(0, 160)}` : "that doesn't decode as base64 or hex.", run: [line, hex], why: 'tried base64 first, then hex when that failed.' };
   }
   if (has(t, 'capture', 'pcap', 'packets', 'traffic')) {
-    const cap = Object.keys(c.fs).find((k) => c.fs[k].kind === 'pcap' && (!file || k === file)) ?? Object.keys(c.fs).find((k) => c.fs[k].kind === 'pcap');
+    const caps = Object.keys(c.fs).filter((k) => c.fs[k].kind === 'pcap').sort((a, b) => Number(!!c.focus && b.startsWith(c.focus)) - Number(!!c.focus && a.startsWith(c.focus)));
+    const cap = caps.find((k) => !file || k === file) ?? caps[0];
     if (!cap) return { text: 'no capture files on this box.', run: [`find / -name '*.pcap'`], why: 'looking for capture files first.' };
     const rel = cap.startsWith(`${c.cwd}/`) ? cap.slice(c.cwd.length + 1) : cap;
     if (has(t, 'cred', 'pass', 'login', 'secret', 'key', 'token')) {
@@ -124,7 +133,7 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
   if (dupe && c.tables && Object.keys(c.tables).length) return dupeTriage(t, c);
   // whole words only: "account" is not "count", "laptop" is not "top", "suspects" is not "sus"
   const triage = /\b(weird|odd|suspicious|outliers?|anomal\w*|triage|analy[sz]\w*|impossible|fake|most|top|summari[sz]\w*|count|strange|sus)\b/.test(t);
-  if (!triage) return null;
+  if (!triage) return tableIntent(t, c) ?? readIntent(t, c);
   const aboutData = !!file || /\b(log|logs|file|files|rows?|table|tables|database|db|sql|csv)\b/.test(t);
   if (!aboutData) return null;
   if (c.tables && Object.keys(c.tables).length && (has(t, 'table', 'database', 'db', 'sql') || !file)) return sqlTriage(t, c);
@@ -145,25 +154,94 @@ function findHash(c: CopilotCtx): string | null {
   return null;
 }
 
-/** Match words in the request to a file on this box ("score log" -> scores.log). */
-function pickFile(t: string, c: CopilotCtx): string | null {
-  const words = t.split(/[^a-z0-9_.-]+/).filter((w) => w.length > 2 && !['the', 'and', 'for', 'find', 'file', 'rows', 'weird', 'this', 'that', 'what', 'with', 'from', 'look'].includes(w));
-  let best: string | null = null;
-  let score = 0;
+const STOP = new Set(['the', 'and', 'for', 'find', 'file', 'files', 'rows', 'weird', 'this', 'that', 'what', 'whats', "what's", 'with', 'from', 'look', 'read', 'open', 'show', 'cat', 'print', 'view', 'check', 'see', 'into', 'inside', 'contents', 'content', 'please', 'can', 'you', 'pull', 'out', 'anything', 'there', 'thing', 'one', 'list', 'about', 'all', 'some', 'its', 'any']);
+const EXTS = new Set(['log', 'txt', 'csv', 'conf', 'bak', 'cfg', 'bin', 'json', 'pcap', 'md']);
+const ALIAS: Record<string, string[]> = { backup: ['bak'], config: ['conf', 'cfg'], setting: ['conf', 'cfg'], capture: ['pcap'], dump: ['sql', 'txt'] };
+const stemOf = (w: string) => w.replace(/(ies)$/, 'y').replace(/(es|s)$/, '');
+function near(a: string, b: string): boolean {
+  // one typo (insert, delete, swap or change) on words long enough to mean something
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1)) return true;
+  return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+}
+
+/** Score every file on this box against loose words ("profiles", "the log", "auth log", "the backup"). */
+export function rankFiles(t: string, c: { fs: VFS; cwd: string; focus?: string }): { path: string; score: number }[] {
+  const words = t.split(/[^a-z0-9_.'-]+/).filter((w) => w.length > 1 && !STOP.has(w));
+  const outp: { path: string; score: number }[] = [];
   for (const path of Object.keys(c.fs)) {
     if (c.fs[path].kind === 'pcap') continue;
-    const name = path.split('/').pop()!.toLowerCase();
+    const full = path.split('/').pop()!.toLowerCase();
+    const dot = full.lastIndexOf('.');
+    const base = dot > 0 ? full.slice(0, dot) : full;
+    const ext = dot > 0 ? full.slice(dot + 1) : '';
+    const dirs = path.toLowerCase().split('/').slice(0, -1).join('/');
     let sc = 0;
-    if (t.includes(name)) sc += 10;
+    if (t.includes(full)) sc += 10;
     for (const w of words) {
-      const stem = w.replace(/s$/, '');
-      if (name.includes(stem)) sc += stem === 'log' ? 1 : 3;
+      const stem = stemOf(w);
+      if (EXTS.has(stem) && stem === ext) { sc += 2; continue; }
+      if (ALIAS[stem] && ALIAS[stem].includes(ext)) sc += 2;
+      if (stem.length < 3) continue;
+      if (base.includes(stem)) sc += 3;
+      else if (base.split(/[-_.]/).some((part) => near(part, stem) || near(stemOf(part), stem))) sc += 2.5;
+      else if (dirs.includes(stem)) sc += 1.5;
     }
-    if (path.startsWith(c.cwd)) sc += 0.5;
-    if (sc > score) { score = sc; best = path; }
+    if (!sc) continue;
+    if (path.startsWith(`${c.cwd}/`)) sc += 0.5;
+    if (c.focus && path.startsWith(c.focus)) sc += 1; // the case you're on beats old jobs' files
+    if (/\/\.|\/(readme|motd\.txt)$/i.test(path)) sc -= 0.25; // dotfiles + banners lose ties
+    outp.push({ path, score: sc });
   }
-  if (!best || score < 1) return null;
-  return best.startsWith(`${c.cwd}/`) ? best.slice(c.cwd.length + 1) : best;
+  return outp.sort((a, b) => b.score - a.score);
+}
+const rel = (p: string, cwd: string) => (p.startsWith(`${cwd}/`) ? p.slice(cwd.length + 1) : p);
+
+/** Match words in the request to a file on this box ("score log" -> scores.log). */
+function pickFile(t: string, c: CopilotCtx): string | null {
+  const best = rankFiles(t, c)[0];
+  if (!best || best.score < 1) return null;
+  return rel(best.path, c.cwd);
+}
+
+/** "who paid the tipline? check the payments table": filter the table by a word from the question instead of dumping it. */
+function tableIntent(t: string, c: CopilotCtx): CopilotReply | null {
+  if (!c.tables) return null;
+  const words = t.split(/[^a-z0-9_.'-]+/).filter((w) => w.length > 3 && !STOP.has(w));
+  const name = Object.keys(c.tables).find((k) => words.some((w) => stemOf(w) === stemOf(k.toLowerCase())));
+  if (!name) return null;
+  const rows = c.tables[name];
+  for (const w of words) {
+    if (stemOf(w) === stemOf(name.toLowerCase())) continue;
+    for (const col of Object.keys(rows[0] ?? {})) {
+      const hit = rows.find((row) => String(row[col]).toLowerCase().includes(stemOf(w)));
+      if (!hit || typeof hit[col] !== 'string') continue;
+      const line = `sql "SELECT * FROM ${name} WHERE ${col} = '${hit[col]}'"`;
+      return { text: `"${w}" shows up in ${name}.${col}. filtered on that instead of dumping the whole table.`, run: [line], why: 'a WHERE clause pulls only the rows that matter (and full dumps on a watched db get noticed).', explain: 'targeted queries are faster and quieter. defenders log and alert on bulk reads.' };
+    }
+  }
+  return { text: `nothing in your question matches a value in ${name}, so here's all of it. careful, full dumps get noticed.`, run: [`sql "SELECT * FROM ${name}"`], why: 'no filter to use, so read the whole table.' };
+}
+
+/** "read the profiles", "open the log", "show me the backup": find the file, then read it the right way. */
+function readIntent(t: string, c: CopilotCtx): CopilotReply | null {
+  if (!/\b(read|open|show|cat|print|view|dump|see|look at|check|contents?|pull up|what'?s in|whats in)\b/.test(t)) return null;
+  const ranked = rankFiles(t, c).filter((x) => x.score >= 1);
+  if (!ranked.length) return null;
+  const [a, b] = ranked;
+  if (b && b.score === a.score) {
+    const tied = ranked.filter((x) => x.score === a.score).slice(0, 5).map((x) => x.path.split('/').pop());
+    return { text: `a few files fit that: ${tied.join(', ')}. which one?`, run: [], why: '' };
+  }
+  const file = rel(a.path, c.cwd);
+  const node = c.fs[a.path];
+  const name = a.path.split('/').pop()!;
+  if (node.kind === 'binary') return { text: `${name} is binary. pulled the readable strings out.`, run: [`strings ${q(file)}`], why: 'cat on a binary prints garbage. strings keeps only the readable runs.' };
+  const n = node.content.split('\n').length;
+  if (n > 40) return { text: `${name} is ${n} lines. here's the top. ask me to find the weird rows if you want triage.`, run: [`wc -l ${q(file)}`, `head -n 25 ${q(file)}`], why: 'big file: check the size and skim the top before dumping it.' };
+  return { text: `here's ${name}.`, run: [`cat ${q(file)}`], why: `"${t.slice(0, 40)}" matched ${name}.` };
 }
 
 interface Shape { delim: string | null; header: string[] | null; cols: string[][]; rows: string[] }

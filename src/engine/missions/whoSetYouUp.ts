@@ -112,6 +112,7 @@ export const whoSetYouUp: Investigation = {
     payoutXmr: 0,
     difficulty: 5,
     minRep: 15,
+    after: ['neon-gym', 'arcade-kingpin', 'moondaddy', 'dead-air', 'parking-garage'],
   },
   intro: [
     'a friend dropped the task force file on your relay: ~/cases/who-set-you-up/  (dossier.txt, relay-auth.log, busstop.pcap, payload.bin)',

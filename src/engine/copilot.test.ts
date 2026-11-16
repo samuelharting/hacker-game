@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine } from './engine';
 import { md5, toB64 } from './shell';
+import { copilotReply } from './copilot';
 
 const chat = (e: ReturnType<typeof createEngine>, input: string) => e.dispatch({ type: 'chat', input });
 const lastGhost = (e: ReturnType<typeof createEngine>) => e.getState().chat.filter((m) => m.from === 'model').at(-1)!;
@@ -70,5 +71,56 @@ describe('ghost as copilot', () => {
     e.dispatch({ type: 'takeJob', id: 'neon-gym' });
     chat(e, 'scan the network');
     expect(lastGhost(e).why).toMatch(/map/);
+  });
+});
+
+describe('ghost finds files from loose words', () => {
+  const fs = {
+    '/var/log/auth.log': { content: 'a\nb' },
+    '/srv/playout/backup/streamcast.conf.bak': { content: 'x=1' },
+    '/srv/playout/backup/CHANGES.txt': { content: 'notes' },
+    '/home/n0body/cases/moondaddy/profiles.txt': { content: 'p' },
+    '/home/n0body/cases/x/payload.bin': { content: '\u0000hi there\u0000', kind: 'binary' as const },
+  };
+  const ask = (t: string) => copilotReply(t, { fs, cwd: '/home/n0body', exec: () => ({ ok: true, out: '' }), sloppy: false, lastSlip: null });
+  it.each([
+    ['read the profiles', 'cat cases/moondaddy/profiles.txt'],
+    ['open profile', 'cat cases/moondaddy/profiles.txt'],
+    ['show me the porfiles', 'cat cases/moondaddy/profiles.txt'],
+    ['read the log', 'cat /var/log/auth.log'],
+    ['check the backup', 'cat /srv/playout/backup/streamcast.conf.bak'],
+    ['open the changes', 'cat /srv/playout/backup/CHANGES.txt'],
+    ['what\'s in the payload', 'strings cases/x/payload.bin'],
+  ])('%s', (t, cmd) => {
+    expect(ask(t)!.run).toContain(cmd);
+  });
+});
+
+describe('ghost prefers the case you are on', () => {
+  const fs = {
+    '/home/n0body/cases/arcade-kingpin/scores.log': { content: 'a' },
+    '/home/n0body/cases/who-set-you-up/relay-auth.log': { content: 'b' },
+    '/home/n0body/wordlists/rockyou-lite.txt': { content: 'password\nadmin' },
+    '/home/n0body/wordlists/board-handles.txt': { content: 'legday123\nlegday4life' },
+  };
+  const ask = (t: string) => copilotReply(t, { fs, cwd: '/home/n0body', exec: (l) => (l.includes('board-handles') ? { ok: true, out: `[+] x : legday4life   (2/2 tried)` } : { ok: true, out: '[-] exhausted 2 words. not in this list.' }), sloppy: false, lastSlip: null, focus: '/home/n0body/cases/who-set-you-up/' });
+  it('"read the log" picks the current case log over an old job', () => {
+    expect(ask('read the log')!.run).toEqual(['cat cases/who-set-you-up/relay-auth.log']);
+  });
+  it('cracking tries every wordlist until one hits', () => {
+    const r = ask(`crack ${md5('legday4life')} password`)!;
+    expect(r.run.filter((c) => c.startsWith('crack'))).toHaveLength(2);
+    expect(r.text).toContain('legday4life');
+  });
+});
+
+describe('ghost queries tables by a word from the question', () => {
+  const tables = { payments: [{ id: 1, from_handle: 'larry', to_handle: 'task_force_tipline', memo: 'tip' }, { id: 2, from_handle: 'carla', to_handle: 'n0body', memo: 'pay' }] };
+  const ask = (t: string) => copilotReply(t, { fs: {}, cwd: '/', tables, exec: () => ({ ok: true, out: '' }), sloppy: false, lastSlip: null });
+  it('filters instead of dumping', () => {
+    expect(ask('who paid the tipline? check the payments table')!.run).toEqual([`sql "SELECT * FROM payments WHERE to_handle = 'task_force_tipline'"`]);
+  });
+  it('dumps (and warns) when nothing matches', () => {
+    expect(ask('show me the payments')!.run).toEqual(['sql "SELECT * FROM payments"']);
   });
 });

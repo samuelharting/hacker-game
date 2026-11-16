@@ -532,8 +532,8 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   const mouse = new THREE.Vector2();
   const screenMeshes = [...screens.values()].map((s) => s.mesh);
   const baseWindow: Record<ScreenId, WindowId> = { terminal: 'terminal', ai: 'ai', forum: 'forum', map: 'map' };
-  // the right CRT turns into the packet viewer while a capture is open
-  const windowFor = new Proxy(baseWindow, { get: (t, k: ScreenId) => (k === 'forum' && state?.pcap ? 'pcap' : t[k]) }) as Record<ScreenId, WindowId>;
+  // the laptop turns into the packet viewer while a capture is open; the board keeps the right CRT
+  const windowFor = new Proxy(baseWindow, { get: (t, k: ScreenId) => (k === 'map' && state?.pcap ? 'pcap' : t[k]) }) as Record<ScreenId, WindowId>;
   const labels: Record<ScreenId, string> = { terminal: 'TERMINAL', ai: 'GHOST // sidekick', forum: 'CONTRACTS + TRACE', map: 'NETWORK MAP' };
 
   function lookTarget(out: THREE.Vector3, y: number, p: number) {
@@ -658,7 +658,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     renderer!.domElement.style.cursor = hovered ? 'pointer' : '';
     tipEl.hidden = !hovered;
     if (hovered) {
-      tipEl.textContent = `${hovered === 'forum' && state?.pcap ? 'SHARKFIN // packet capture' : labels[hovered]}  ·  click to use`;
+      tipEl.textContent = `${hovered === 'map' && state?.pcap ? 'SHARKFIN // packet capture (laptop)' : labels[hovered]}  ·  click to use`;
       tipEl.style.left = `${e.clientX + 16}px`;
       tipEl.style.top = `${e.clientY + 14}px`;
     }
@@ -703,7 +703,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
     hovered = id;
     const p = s.center.clone().project(camera);
     tipEl.hidden = false;
-    tipEl.textContent = `${id === 'forum' && state?.pcap ? 'SHARKFIN // packet capture' : labels[id]}  ·  enter to use  ·  ← → to look`;
+    tipEl.textContent = `${id === 'map' && state?.pcap ? 'SHARKFIN // packet capture (laptop)' : labels[id]}  ·  enter to use  ·  ← → to look`;
     tipEl.style.left = `${Math.round((p.x * 0.5 + 0.5) * window.innerWidth) - 80}px`;
     tipEl.style.top = `${Math.round((-p.y * 0.5 + 0.5) * window.innerHeight) + 120}px`;
   }
@@ -887,21 +887,21 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       dirty = true;
       gym?.state(s);
       // debrief: pull it up over the center monitor
-      // a capture was opened (terminal, ghost): slide over to the right CRT, which now runs the viewer
+      // a capture was opened (terminal, ghost): slide over to the laptop, which now runs the viewer
       const opened = s.pcap ? `${s.pcap.file}#${s.pcap.opened ?? 0}` : null;
       if (opened && lastPcap !== undefined && opened !== lastPcap) {
-        if (mode === 'room') zoomInto('forum', 'pcap');
+        if (mode === 'room') zoomInto('map', 'pcap');
         else if (mode === 'focus' && zoom?.id !== 'pcap') {
           const from = camera.position.clone();
           const fromLook = zoom ? zoom.toLook.clone() : lookTarget(new THREE.Vector3(), yaw, pitch);
           host.room();
           setMode('room');
-          zoomInto('forum', 'pcap');
+          zoomInto('map', 'pcap');
           if (zoom) { zoom.from = from; zoom.fromLook = fromLook; }
         }
       } else if (!s.pcap && lastPcap && mode === 'focus' && zoom?.id === 'pcap') {
-        host.focus('forum');
-        zoom.id = 'forum';
+        host.focus('map');
+        zoom.id = 'map';
       }
       lastPcap = opened;
       const key = s.debrief ? JSON.stringify(s.debrief) : null;

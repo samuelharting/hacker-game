@@ -97,8 +97,9 @@ function freshState(): GameState {
         difficulty: 1,
         status: 'open',
       },
-      ...INVESTIGATIONS.map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
+      ...INVESTIGATIONS.filter((m) => !m.endings).map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
       { id: GARAGE_ID, ...garagePost, status: 'locked' as const },
+      ...INVESTIGATIONS.filter((m) => m.endings).map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
     ],
     map: [{ id: 'you', label: 'you (parking lot)', kind: 'you', discovered: true, owned: true, links: [] }],
     debrief: null,
@@ -250,7 +251,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     const def = INVESTIGATIONS.find((m) => m.id === id) ?? null;
     // fresh per-job state; your relay box keeps its files between jobs
     const relay = w.relay;
-    w = freshInternal(def ? def.hosts() : neonGymHosts());
+    w = freshInternal(def ? def.hosts() : id === GARAGE_ID ? [] : neonGymHosts());
     w.relay = relay;
     w.mission = def;
     s.trace = 0;
@@ -479,7 +480,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
 
   /** Contracts open up as your rep grows. */
   function unlockPosts() {
-    s.forum = s.forum.map((p) => (p.status === 'locked' && p.minRep !== undefined && s.rep >= p.minRep ? { ...p, status: 'open' } : p));
+    const done = new Set(s.forum.filter((p) => p.status === 'done').map((p) => p.id));
+    s.forum = s.forum.map((p) => (p.status === 'locked' && p.minRep !== undefined && s.rep >= p.minRep && (p.after ?? []).every((id) => done.has(id)) ? { ...p, status: 'open' } : p));
   }
 
   function buildDebrief(): DebriefItem[] {
@@ -750,6 +752,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
 
   function doScan(args: string[]) {
     if (!needJob()) return;
+    if (w.garage) return out('no network on this job. it is on foot: press `g` in the room to go to the garage.', 'warn');
     const o = parseScanArgs(args);
     if (typeof o === 'string') return out(o, 'err');
     const fromSign = w.connected?.id === 'sign';
@@ -870,7 +873,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         : null;
     }
     const sloppy = !has('ghost2') && w.triages % 3 === 0;
-    const r = copilotReply(input, { fs: ctx.fs, cwd: ctx.cwd, tables: ctx.tables, exec: (l) => runPipeline(l, { ...ctx, onRead: undefined }), sloppy, lastSlip: w.lastSlip });
+    const r = copilotReply(input, { fs: ctx.fs, cwd: ctx.cwd, tables: ctx.tables, exec: (l) => runPipeline(l, { ...ctx, onRead: undefined }), sloppy, lastSlip: w.lastSlip, focus: s.activeJobId ? `/home/n0body/cases/${s.activeJobId}/` : undefined });
     if (!r) return null;
     if (r.run.length && !r.fix && r.why !== 'reran with the right flags to check my own work.') w.triages++;
     if (r.slipped) { w.triages++; w.lastSlip = r; w.ghostSlips++; }
@@ -887,6 +890,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
 
   function doConnect(q: string) {
     if (!needJob()) return;
+    if (w.garage) return out('nothing to connect to. this job is on foot: press `g` in the room.', 'warn');
     const h = hostBy(q);
     if (!h || !visible(h)) {
       out(`connect: no route to "${q}". scan first?`, 'err');

@@ -8,7 +8,9 @@ const lastLines = (e: E, n = 30) => e.getState().terminal.slice(-n).map((l) => l
 
 function start(): E {
   const e = createEngine();
-  e.getState().rep = 15;
+  const st = e.getState();
+  st.rep = 15;
+  st.forum = st.forum.map((p) => (p.id === 'who-set-you-up' ? p : { ...p, status: 'done' })); // every other contract finished
   term(e, 'gig');
   term(e, `solve ${e.getState().gig!.plain}`);
   expect(e.getState().forum.find((p) => p.id === 'who-set-you-up')!.status).toBe('open');
@@ -41,6 +43,15 @@ function solved(): E {
 }
 
 describe('mission 7: who set you up', () => {
+  it('stays locked until every other contract is done, even with enough rep', () => {
+    const e = createEngine();
+    e.getState().rep = 30;
+    term(e, 'gig');
+    term(e, `solve ${e.getState().gig!.plain}`);
+    expect(e.getState().forum.find((p) => p.id === 'who-set-you-up')!.status).toBe('locked');
+    expect(e.getState().forum.at(-1)!.id).toBe('who-set-you-up');
+  });
+
   it('endings are not available before the case is solved', () => {
     const e = start();
     term(e, 'expose');

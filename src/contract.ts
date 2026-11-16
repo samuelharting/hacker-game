@@ -28,6 +28,7 @@ export interface ForumPost {
   difficulty: 1 | 2 | 3 | 4 | 5;
   status: 'open' | 'taken' | 'done' | 'locked';
   minRep?: number; // unlocks when rep reaches this
+  after?: string[]; // ...and only once these contracts are done (the finale waits for everything)
   teaser?: boolean; // shown locked, not playable yet
 }
 

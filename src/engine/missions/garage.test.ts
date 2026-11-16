@@ -68,6 +68,18 @@ describe('mission 6: parking garage job', () => {
     expect(e.getState().debrief!.find((d) => d.topic === 'Keypad locks')!.good).toBe(false);
   });
 
+  it('no network on this job: scan/connect refuse, ghost talks about the garage', () => {
+    const e = start();
+    e.dispatch({ type: 'term', input: 'scan' });
+    expect(lastLines(e, 1)).toContain('no network on this job');
+    expect(e.getState().trace).toBe(0);
+    e.dispatch({ type: 'chat', input: 'hint' });
+    expect(e.getState().chat.at(-1)!.text).toMatch(/notes|pillar|booth/);
+    for (const n of GARAGE_NOTES) g(e, 'note', n.id);
+    e.dispatch({ type: 'chat', input: 'what is the code?' });
+    expect(e.getState().chat.at(-1)!.text).toContain('add up to 20');
+  });
+
   it('fail: caught in the flashlight four times burns the test', () => {
     const e = start();
     for (let i = 0; i < 3; i++) g(e, 'spotted');

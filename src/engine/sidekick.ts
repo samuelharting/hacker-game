@@ -37,6 +37,7 @@ export function sidekickReply(raw: string, ctx: { state: GameState; w: Internal 
   }
   if (s.jobPhase === 'burned') return { text: "we're burned. type `retry` and let's do it quieter.", run: [] };
   if (w.mission) return investigationReply(t, s, w);
+  if (w.garage) return garageReply(t, s, w);
 
   // hints
   if (has(t, 'help', 'what next', "what's next", 'whats next', 'hint', 'stuck', 'what now', 'what do i do')) {
@@ -203,6 +204,7 @@ export function whyFor(run: string[]): string {
 /** ghost during an investigation (toolkit triage is handled by copilot.ts before this). */
 function investigationReply(t: string, s: GameState, w: Internal): SidekickReply {
   const m = w.mission!;
+  if (s.flags.chooseEnding) return { text: "it's your call now. type `expose`, `go dark` or `flip`. expose clears your name in public. go dark wipes everything. flip means working for the task force. no take-backs.", run: [] };
   if (has(t, 'accuse', 'who did', 'culprit', 'who is it', "who's behind", 'name them', 'who was it')) {
     return { text: `i can point at data, you make the call. when the evidence holds up: \`accuse <name>\`. suspects: ${m.suspects.join(', ')}. we have ${w.found.size}/${m.clues.length} clues.`, run: [] };
   }
@@ -216,4 +218,24 @@ function investigationReply(t: string, s: GameState, w: Internal): SidekickReply
   }
   if (has(t, 'disconnect', 'leave', 'get out', 'bail', 'log off')) return { text: 'closing the session.', run: ['disconnect'] };
   return { text: `point me at something: "find the weird rows in <file>", "check the capture for creds", "decode the base64 in <file>". or ask for a hint.`, run: [] };
+}
+
+/** On-foot garage job: no network, ghost is just a voice in your ear. */
+function garageReply(t: string, s: GameState, w: Internal): SidekickReply {
+  const g = w.garage!;
+  const n = g.notes.size;
+  if (has(t, 'scan', 'connect', 'network', 'hack')) return { text: 'no network on this one. it is a walk-in. press `g` in the room to drive over.', run: [] };
+  if (has(t, 'code', 'keypad', 'digit', 'number', 'combination')) {
+    if (g.opened) return { text: 'cage is already open. get to the stairwell.', run: [] };
+    if (n < 3) return { text: `i only have ${n}/3 notes. each one alone fits too many codes. find the rest: a pillar on the cage side, a car on the back row, the pay booth.`, run: ['notes'] };
+    return { text: 'line them up: first digit is the level. second is double the first. last is 9. then the "add up to 20" rule leaves exactly one number for the third slot. all four different.', run: ['notes'], explain: 'one hint is harmless. three hints together give the whole code. that is why codes never get written down, not even in pieces.' };
+  }
+  if (has(t, 'guard', 'dale', 'flashlight', 'caught', 'spotted', 'sneak')) return { text: 'dale walks a loop around the middle aisle and stops at the corners to sweep his light. stay behind pillars and cars, hold shift to sneak. he can hear you running right behind him.', run: [] };
+  if (has(t, 'help', 'hint', 'stuck', 'what next', "what's next", 'whats next', 'what now', 'what do i do')) {
+    if (!s.flags.onsite && !g.opened) return { text: n ? `you have ${n}/3 notes. press \`g\` in the room to go back in.` : 'press `g` in the room to drive to halfmoon parking. read every note you find.', run: [] };
+    if (n < 3) return { text: `${n}/3 notes. try the pillars near the cage, the cars along the back wall, and the pay booth. time your moves to dale's loop.`, run: [] };
+    if (!g.opened) return { text: 'all three notes. work the code out (ask me about the code if you want the steps), then the keypad by the cage door.', run: [] };
+    return { text: 'cage open. stairwell, back where you came in. E at the door.', run: [] };
+  }
+  return { text: "i'm just in your ear on this one. ask me about the code, the guard, or for a hint.", run: [] };
 }
