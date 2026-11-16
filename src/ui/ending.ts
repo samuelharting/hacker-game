@@ -23,7 +23,7 @@ export function createEnding(root: HTMLElement, dispatch: (a: Action) => void) {
       el('span', 'micro-label', 'UNDERCITY // FINAL ENTRY'),
       el('h1', '', e.title),
       ...e.lines.map((l) => el('p', '', l)),
-      el('div', 'ending-sub', current === 'dark' ? 'the end.' : current === 'flip' ? 'the end. (or the start.)' : 'the end. the board remembers.'),
+      el('div', 'ending-sub', current === 'dark' ? 'the end.' : current === 'flip' ? 'the end. (or the start: new game+ is on the board.)' : 'the end. the board remembers.'),
     );
     const actions = el('div', 'ending-actions');
     actions.append(

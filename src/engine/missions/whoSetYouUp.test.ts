@@ -136,3 +136,20 @@ describe('mission 7: who set you up', () => {
     expect(f.getState().flags.chooseEnding).toBeFalsy();
   });
 });
+
+describe('new game+ hook', () => {
+  it('flip puts the blue-team gym case on the board; expose and go dark do not', () => {
+    const f = solved();
+    term(f, 'flip');
+    const post = f.getState().forum.find((p) => p.id === 'blue-gym');
+    expect(post?.status).toBe('open');
+    expect(f.getState().chat.some((m) => /new game\+ unlocked/.test(m.text))).toBe(true);
+    f.dispatch({ type: 'takeJob', id: 'blue-gym' });
+    expect(f.getState().activeJobId).toBe('blue-gym');
+    for (const end of ['expose', 'go dark']) {
+      const e = solved();
+      term(e, end);
+      expect(e.getState().forum.some((p) => p.id === 'blue-gym'), end).toBe(false);
+    }
+  });
+});

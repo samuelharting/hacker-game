@@ -1,6 +1,6 @@
 // Game engine. All state is fictional story data; commands are puzzle verbs
 // that only change this in-memory state.
-import type { Action, ChatMsg, DebriefItem, Engine, GameState, MapNode, TermLine } from '../contract';
+import type { Action, ChatMsg, DebriefItem, Engine, ForumPost, GameState, MapNode, TermLine } from '../contract';
 import { ACHIEVEMENTS, SHOP, titleFor } from '../contract';
 import { newGig, caesar } from './gigs';
 import { neonGymHosts, relayFs, type Host } from './world';
@@ -99,7 +99,7 @@ function freshState(): GameState {
         difficulty: 1,
         status: 'open',
       },
-      ...INVESTIGATIONS.filter((m) => !m.endings).map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
+      ...INVESTIGATIONS.filter((m) => !m.endings && !m.ngPlus).map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
       { id: GARAGE_ID, ...garagePost, status: 'locked' as const },
       ...INVESTIGATIONS.filter((m) => m.endings).map((m) => ({ id: m.id, ...m.post, status: 'locked' as const })),
     ],
@@ -169,6 +169,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
   let w = freshInternal();
   const subs = new Set<(st: GameState) => void>();
   let webcamTimer = 0;
+  let savedNg: Record<string, ForumPost['status']> = {}; // new game+ statuses from a save, applied by unlockPosts
 
   const emit = () => {
     for (const fn of subs) fn(s);
@@ -485,9 +486,17 @@ export function createEngine(): Engine & { _internal(): Internal } {
   }
 
   /** Contracts open up as your rep grows. */
-  function unlockPosts() {
+  function unlockPosts(quiet = false) {
     const done = new Set(s.forum.filter((p) => p.status === 'done').map((p) => p.id));
     s.forum = s.forum.map((p) => (p.status === 'locked' && p.minRep !== undefined && s.rep >= p.minRep && (p.after ?? []).every((id) => done.has(id)) ? { ...p, status: 'open' } : p));
+    // new game+: the Flip ending puts the task force's blue-team cases on the board
+    if (s.ending === 'flip') {
+      for (const m of INVESTIGATIONS.filter((x) => x.ngPlus && !s.forum.some((p) => p.id === x.id))) {
+        s.forum = [...s.forum, { id: m.id, ...m.post, status: savedNg[m.id] ?? 'open' }];
+        if (!quiet) say({ from: 'sys', text: `taskforce_dana: new game+ unlocked. your first blue-team case is on the board: ${m.post.title.split('//')[1]?.trim() ?? m.post.title}` });
+      }
+    }
+    savedNg = {};
   }
 
   function buildDebrief(): DebriefItem[] {
@@ -1195,9 +1204,10 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
         break;
       case 'load':
         s = { ...applySave(freshState(), a.save), ai: s.ai };
+        savedNg = Object.fromEntries(INVESTIGATIONS.filter((m) => m.ngPlus && a.save.forum[m.id] === 'done').map((m) => [m.id, 'done' as const]));
         w = freshInternal();
         webcamTimer = 0;
-        unlockPosts(); // gates may have moved since the save was written
+        unlockPosts(true); // gates may have moved since the save was written
         break;
     }
     if (s.trace >= 100 && s.jobPhase !== 'burned' && s.jobPhase !== 'paid') burn();
