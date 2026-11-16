@@ -452,13 +452,14 @@ export function createEngine(): Engine & { _internal(): Internal } {
 
   // ---- terminal ------------------------------------------------------
   function runCommand(raw: string, viaGhost = false): void {
-    if (!w.mission) return runInner(raw, viaGhost);
+    const m = w.mission;
+    if (!m) return runInner(raw, viaGhost);
     const host = w.connected?.id ?? null;
     capture = [];
     runInner(raw, viaGhost);
     const text = capture.slice(1).join('\n'); // skip the echoed prompt line
     capture = null;
-    const noise = w.mission.noisy?.(raw.trim(), host) ?? 0;
+    const noise = w.mission === m ? m.noisy?.(raw.trim(), host) ?? 0 : 0;
     if (noise) addTrace(noise);
     checkClues({ line: raw.trim(), out: text, host, ok: true });
   }

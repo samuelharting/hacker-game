@@ -53,10 +53,25 @@ export function copilotReply(raw: string, c: CopilotCtx): CopilotReply | null {
   const file = pickFile(t, c);
 
   if (has(t, 'base64', 'decode', 'encoded')) {
-    if (!file) return { text: 'decode what? name the file.', run: [], why: '' };
+    const B64RE = /[A-Za-z0-9+/]{12,}={0,2}/g;
+    const tokenInMsg = raw.match(/\b[A-Za-z0-9+/]{12,}={0,2}(?=\s|$)/)?.[0];
+    if (tokenInMsg && /[0-9+/=]|[A-Z].*[a-z]/.test(tokenInMsg)) {
+      const line = `echo ${tokenInMsg} | base64 -d`;
+      const r = c.exec(line);
+      return { text: r.ok ? `decoded: ${r.out.slice(0, 160)}` : "that's not valid base64.", run: [line], why: 'base64 is an encoding, not encryption. -d turns it back.', explain: 'base64 hides nothing. secrets "obscured" with it are plain text to anyone who looks.' };
+    }
+    if (!file) return { text: 'decode what? name the file, or paste the string.', run: [], why: '' };
     const line = `base64 -d ${q(file)}`;
     const r = c.exec(line);
     if (r.ok) return { text: `decoded: ${r.out.slice(0, 160)}`, run: [line], why: 'base64 is an encoding, not encryption. -d turns it back.', explain: 'base64 hides nothing. secrets "obscured" with it are plain text to anyone who looks.' };
+    // not a base64 file: look for base64-looking tokens inside it (auth headers, config values)
+    const content = c.exec(`cat ${q(file)}`).out;
+    const tokens = [...new Set((content.match(B64RE) ?? []).filter((x) => x.length % 4 === 0 && /[A-Z]/.test(x) && /[a-z]/.test(x) && /\d|=/.test(x)))];
+    if (tokens.length) {
+      const run = [`grep -c ${tokens[0]} ${q(file)}`, `echo ${tokens[0]} | base64 -d`];
+      const dec = c.exec(run[1]);
+      return { text: dec.ok ? `found a base64 blob in ${file.split('/').pop()} (${tokens.length} distinct). first one decodes to: ${dec.out.slice(0, 120)}` : 'found something base64-ish but it does not decode.', run, why: 'pulled the base64-looking value out of the file and decoded it.', explain: 'HTTP Basic auth is just user:password in base64. anyone who can read the log or the traffic can read the password.' };
+    }
     const hex = `xxd -r -p ${q(file)}`;
     const rh = c.exec(hex);
     return { text: rh.ok ? `not base64, it was hex: ${rh.out.slice(0, 160)}` : "that doesn't decode as base64 or hex.", run: [line, hex], why: 'tried base64 first, then hex when that failed.' };
@@ -173,7 +188,7 @@ function fileTriage(file: string, c: CopilotCtx): CopilotReply {
   if (!sh.cols.length || sh.rows.length < 3) return { text: `${name} is tiny, just read it.`, run: [`cat ${q(file)}`], why: 'small file: reading beats analyzing.' };
   const n = sh.rows.length;
   // categorical column: who/what shows up (player, user, ip...)
-  const prefer = /player|user|name|src|ip|account|handle|host|cabinet|machine/i;
+  const prefer = /initials|player|user|name|src|ip|account|handle/i;
   const cand = sh.cols.map((col, i) => ({ i, distinct: new Set(col).size, numeric: col.every(isNum), pref: !!sh.header?.[i] && prefer.test(sh.header[i]) }))
     .filter((x) => !x.numeric && x.distinct > 1 && x.distinct < n);
   cand.sort((a, b) => Number(b.pref) - Number(a.pref) || a.distinct - b.distinct);
