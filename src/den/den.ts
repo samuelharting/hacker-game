@@ -858,7 +858,8 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       phoneScreenMat.color.setScalar(dms ? 0.75 : 1);
     }
     // the glow is light, not motion, so it plays under reduced motion too
-    if (glowT > 0) glowT = Math.max(0, glowT - dt);
+    // it waits while the phone is off-screen (zoomed into a CRT, desktop), so a DM that lands mid-debrief still glows when you look back
+    if (glowT > 0 && (mode === 'room' || mode === 'intro')) glowT = Math.max(0, glowT - dt);
     phoneGlowMat.opacity = dmGlow(glowT);
     phoneGlow.visible = phoneGlowMat.opacity > 0.005;
     if (phoneGlow.visible) phoneScreenMat.color.setScalar(1);
