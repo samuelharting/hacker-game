@@ -12,6 +12,6 @@ describe('den hint bar clearance (tutorial banner never overlaps it)', () => {
 
   it('the banner CSS reads the published clearance (scaled back out of its zoom)', () => {
     const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\.tutorial-banner \{ bottom: max\(64px, calc\(var\(--den-hint-clear, 0px\) \/ var\(--ui-zoom, 1\)\)\); \}/);
+    expect(css).toContain('.tutorial-banner { bottom: max(64px, calc(var(--den-hint-clear, 0px) / var(--ui-zoom, 1))); left: max(16px, calc(var(--den-nav-clear, 0px) / var(--ui-zoom, 1))); }');
   });
 });

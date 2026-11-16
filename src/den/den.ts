@@ -63,12 +63,20 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
   // bottom edge it covers (0 when hidden) as --den-hint-clear; the tutorial banner sits above it.
   const hintEl = hud.querySelector<HTMLElement>('.den-hint')!;
   let hintClear = -1;
+  let hintLeft = -1;
   function publishHintClear() {
     const r = hintEl.getBoundingClientRect();
-    const clear = hintClearance(r, window.innerHeight);
-    if (clear === hintClear) return;
+    // the 2D desktop hides the den layer by visibility, not display, so the bar keeps its box there
+    const clear = layer.classList.contains('is-hidden') ? 0 : hintClearance(r, window.innerHeight);
+    // lifted that high, the banner would slide under the left look arrow (vertically centred): keep it right of it
+    const arrow = clear ? document.querySelector<HTMLElement>('.den-nav .den-arrow.left') : null;
+    const ar = arrow?.getBoundingClientRect();
+    const left = ar && ar.width > 0 ? Math.ceil(ar.right + 8) : 0;
+    if (clear === hintClear && left === hintLeft) return;
     hintClear = clear;
+    hintLeft = left;
     document.body.style.setProperty('--den-hint-clear', `${clear}px`);
+    document.body.style.setProperty('--den-nav-clear', `${left}px`);
   }
   const hintSize = typeof ResizeObserver === 'function' ? new ResizeObserver(publishHintClear) : null;
   hintSize?.observe(hintEl);
@@ -1417,6 +1425,7 @@ export function createDen(root: HTMLElement, host: DenHost): Den | null {
       hintSize?.disconnect();
       zoomWatch?.disconnect();
       document.body.style.removeProperty('--den-hint-clear');
+      document.body.style.removeProperty('--den-nav-clear');
       gym?.dispose();
       renderer!.dispose();
       layer.remove();
