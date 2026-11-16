@@ -17,6 +17,8 @@ export interface ShellCtx {
   fs: VFS;
   cwd: string;
   tables?: Record<string, Row[]>;
+  // game hook: called with the absolute path of every file a command reads
+  onRead?: (path: string) => void;
 }
 export interface ShellResult { out: string; ok: boolean }
 
@@ -56,6 +58,7 @@ export function resolve(cwd: string, p: string): string {
 }
 
 const SHELL_CMDS = new Set(['cat', 'ls', 'grep', 'sort', 'uniq', 'head', 'tail', 'wc', 'base64', 'xxd', 'strings', 'file', 'hashid', 'crack', 'find', 'sql', 'pcap', 'echo', 'awk', 'cut', 'pwd', 'cd']);
+export const SHELL_COMMANDS = SHELL_CMDS;
 export const isShellCommand = (line: string) => {
   const t = tokenize(line);
   return t.length > 1 || (t.length === 1 && SHELL_CMDS.has(t[0][0]));
@@ -93,7 +96,9 @@ function flags(argv: string[], withValue: string[] = []) {
 
 function readFile(ctx: ShellCtx, p: string): VNode | null {
   const path = resolve(ctx.cwd, p);
-  return ctx.fs[path] ?? null;
+  const n = ctx.fs[path] ?? null;
+  if (n) ctx.onRead?.(path);
+  return n;
 }
 const isDir = (ctx: ShellCtx, path: string) => Object.keys(ctx.fs).some((k) => k.startsWith(path === '/' ? '/' : `${path}/`) && k !== path);
 

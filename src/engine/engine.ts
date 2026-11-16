@@ -3,7 +3,9 @@
 import type { Action, ChatMsg, DebriefItem, Engine, GameState, MapNode, TermLine } from '../contract';
 import { ACHIEVEMENTS, SHOP, titleFor } from '../contract';
 import { newGig, caesar } from './gigs';
-import { neonGymHosts, type Host } from './world';
+import { neonGymHosts, relayFs, type Host } from './world';
+import { runPipeline, tokenize, SHELL_COMMANDS, type ShellCtx, type VFS } from './shell';
+import { parseScanArgs, scanReport } from './scanner';
 import { sidekickReply } from './sidekick';
 
 const JOB_ID = 'neon-gym';
@@ -28,6 +30,9 @@ export interface Internal {
   eventCd: number; // seconds until the next random event can fire
   eventLeft: number; // seconds the current event lasts
   traceMul: number;
+  relay: VFS; // your own box
+  cwd: Record<string, string>; // per host id ('relay' = your box)
+  fsCache: Record<string, VFS>; // built lazily per host
 }
 
 function freshState(): GameState {
@@ -115,7 +120,21 @@ function freshInternal(): Internal {
     eventCd: 30,
     eventLeft: 0,
     traceMul: 1,
+    relay: relayFs(),
+    cwd: {},
+    fsCache: {},
   };
+}
+
+/** A host's fake filesystem: its `files` under its home dir, plus any extra `fs` entries. */
+export function hostHome(h: Host): string {
+  return h.home ?? (h.user ? `/home/${h.user}` : '/srv');
+}
+function buildFs(h: Host): VFS {
+  const fs: VFS = {};
+  const home = hostHome(h);
+  for (const f of h.files) fs[`${home}/${f.name}`] = { content: f.body, owner: h.user ?? 'root' };
+  return { ...fs, ...(h.fs ?? {}) };
 }
 
 export function createEngine(): Engine & { _internal(): Internal } {
@@ -312,6 +331,7 @@ export function createEngine(): Engine & { _internal(): Internal } {
     out(`${w.connected ? w.connected.name : 'n0body@relay'}$ ${input}${viaGhost ? '   # ghost' : ''}`, 'in');
     const [cmd, ...rest] = input.split(/\s+/);
     const arg = rest.join(' ');
+    const stages = tokenize(input);
     if (s.jobPhase === 'burned' && !['help', 'clear', 'reset', 'retry', 'gig', 'shift', 'solve', 'shop', 'buy', 'rep', 'whoami', 'achievements'].includes(cmd)) {
       out('relay is down. you are burned. type `retry`.', 'err');
       return;
@@ -321,15 +341,32 @@ export function createEngine(): Engine & { _internal(): Internal } {
       addTrace(0.6);
     }
 
-    switch (cmd.toLowerCase()) {
+    // the fake shell toolkit: pipes, or any toolkit verb (game `crack <host>` stays a game verb)
+    const lc = cmd.toLowerCase();
+    const crackHash = lc === 'crack' && rest.length >= 2;
+    if (stages.length > 1 || (SHELL_COMMANDS.has(lc) && (lc !== 'crack' || crackHash))) {
+      if (stages.some((st) => !SHELL_COMMANDS.has(st[0]))) {
+        const bad = stages.find((st) => !SHELL_COMMANDS.has(st[0]))![0];
+        return out(`${bad}: can't be piped. pipes work with the toolkit: ${[...SHELL_COMMANDS].join(' ')}`, 'err');
+      }
+      return shell(input);
+    }
+
+    switch (lc) {
       case 'help':
         out(
           [
-            'scan                 map hosts reachable from where you are',
+            'scan [-sV] [-p 22,80] [host]   nmap-style scan of hosts you can reach',
             'connect <host|ip>    open a session (some need login)',
             'login <user> <pass>  log into the host you are connected to',
             'crack <host|ip>      brute-force a login (works, but LOUD)',
-            'ls / cat <file>      look around the host you are on',
+            '',
+            'toolkit (works on the files of whatever box you are on, pipes with |):',
+            '  ls [-la]  cd  pwd  cat  head/tail -n N  wc -l  grep [-i -v -c -n]  sort [-n -r -k N -t C]',
+            '  uniq [-c]  cut -d C -f N  awk \'{print $N}\'  find / -name \'*.log\'  file  strings',
+            '  base64 [-d]  xxd [-p | -r -p]  hashid <hash>  crack <hash> <wordlist>',
+            '  sql "SELECT ... FROM table WHERE ..."   pcap read <file> | pcap follow <file> <stream>',
+            '',
             'tv list | tv set "msg"   signage only',
             'logs / cleanup       view / wipe your log entries on this host',
             'disconnect           leave the host',
@@ -377,7 +414,8 @@ export function createEngine(): Engine & { _internal(): Internal } {
         out(`job: ${s.activeJobId ?? 'none'}  phase: ${s.jobPhase}  trace: ${Math.round(s.trace)}%`);
         return;
       case 'scan':
-        return doScan();
+      case 'nmap':
+        return doScan(rest);
       case 'connect':
       case 'ssh':
         return doConnect(arg);
@@ -385,10 +423,6 @@ export function createEngine(): Engine & { _internal(): Internal } {
         return doLogin(rest[0], rest[1]);
       case 'crack':
         return doCrack(arg);
-      case 'ls':
-        return doLs();
-      case 'cat':
-        return doCat(arg);
       case 'tv':
         return doTv(arg);
       case 'logs':
@@ -463,29 +497,67 @@ export function createEngine(): Engine & { _internal(): Internal } {
     return true;
   }
 
-  function doScan() {
+  function doScan(args: string[]) {
     if (!needJob()) return;
-    if (w.connected?.id === 'sign') {
+    const o = parseScanArgs(args);
+    if (typeof o === 'string') return out(o, 'err');
+    const fromSign = w.connected?.id === 'sign';
+    let pool: Host[];
+    let range: string;
+    if (fromSign) {
       w.scannedSignage = true;
-      out('scanning from signage-ctl...\n  10.0.7.41  lobby-tv   [display]\n  10.0.7.42  cardio-tv  [display]', 'out');
-      syncMap();
-      return;
+      pool = w.hosts.filter((h) => h.hiddenUntil === 'signage');
+      range = '10.0.7.40/30 via signage-ctl';
+    } else {
+      w.scanned = true;
+      pool = w.hosts.filter((h) => h.hiddenUntil !== 'signage');
+      range = '10.0.7.0/24';
     }
-    w.scanned = true;
+    let hosts = pool;
+    let ips = fromSign ? 4 : 256;
+    if (o.target && !/\/\d+$/.test(o.target)) {
+      const h = hostBy(o.target);
+      if (!h || !pool.includes(h)) {
+        out(`Starting nmap-lite 7.94 (undercity build)
+Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn
+Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
+        addTrace(1);
+        return;
+      }
+      hosts = [h];
+      ips = 1;
+      range = h.ip;
+    }
     if (s.jobPhase === 'briefed') s.jobPhase = 'recon';
-    out(
-      [
-        'scanning 10.0.7.0/24 ...',
-        '  10.0.7.1   neon-gw        [gateway, admin panel]',
-        '  10.0.7.12  frontdesk-pc   [file share: Public, no auth]',
-        '  10.0.7.30  cam-recorder   [NVR, monitored]',
-        '  10.0.7.40  signage-ctl    [login required]',
-        '4 hosts up.',
-      ].join('\n'),
-    );
-    objective('recon');
-    addTrace(3);
+    out(scanReport(hosts, o, range, ips));
+    if (!fromSign) objective('recon');
+    // version probes talk to every service: louder than a ping sweep
+    addTrace(fromSign ? 1 : 3 + (o.versions ? 2 : 0) + (o.ports && o.ports.length > 1000 ? 3 : 0));
     syncMap();
+  }
+
+  /** Run a toolkit pipeline against the box you are on (or your own relay). */
+  function shell(line: string) {
+    const h = w.connected;
+    if (h && h.access === 'login' && !w.authed.has(h.id)) return out('permission denied. log in first.', 'err');
+    const key = h ? h.id : 'relay';
+    const fs = h ? (w.fsCache[key] ??= buildFs(h)) : w.relay;
+    const ctx: ShellCtx = {
+      fs,
+      cwd: w.cwd[key] ?? (h ? hostHome(h) : '/home/n0body'),
+      tables: h?.tables,
+      onRead: (path) => onFileRead(h, path),
+    };
+    const r = runPipeline(line, ctx);
+    w.cwd[key] = ctx.cwd;
+    if (r.out) out(r.out, r.ok ? 'out' : 'err');
+  }
+
+  function onFileRead(h: Host | null, path: string) {
+    if (h?.id === 'desk' && path.endsWith('/notes.txt')) {
+      w.readNotes = true;
+      s.flags = { ...s.flags, foundCreds: true };
+    }
   }
 
   function doConnect(q: string) {
@@ -553,27 +625,6 @@ export function createEngine(): Engine & { _internal(): Internal } {
     if (h.id === 'sign') objective('creds');
     writeLog(`3880 failed logins then success user=${h.user}`);
     syncMap();
-  }
-
-  function doLs() {
-    const h = w.connected;
-    if (!h) return out('you are on your own relay. nothing interesting. connect to a host.', 'warn');
-    if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied. log in first.', 'err');
-    if (!h.files.length) return out('(empty)');
-    out(h.files.map((f) => `  ${f.name}`).join('\n'));
-  }
-
-  function doCat(name: string) {
-    const h = w.connected;
-    if (!h) return out('connect to a host first.', 'err');
-    if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied. log in first.', 'err');
-    const f = h.files.find((x) => x.name === name.trim());
-    if (!f) return out(`cat: ${name}: no such file`, 'err');
-    out(f.body);
-    if (f.name === 'notes.txt') {
-      w.readNotes = true;
-      s.flags = { ...s.flags, foundCreds: true };
-    }
   }
 
   function doTv(arg: string) {
