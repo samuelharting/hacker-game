@@ -32,7 +32,7 @@ import { copilotReply, type CopilotReply } from './copilot';
 
 const JOB_ID = 'neon-gym';
 const PAYOUT = 0.35;
-const INSIDE_RATE = 0.26; // trace per second while connected (first job + tutorial: ~25 s per command still gets out)
+export const INSIDE_RATE = 0.26; // trace per second while connected (first job + tutorial: ~25 s per command still gets out)
 const STUCK_FIRST_JOB = 45; // seconds with no progress before ghost offers a hint (first job)
 const STUCK_AFTER = 75; // ...on later jobs
 

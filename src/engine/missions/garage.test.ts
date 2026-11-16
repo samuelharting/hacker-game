@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine } from '../engine';
 import { markDone } from '../testkit';
-import { GARAGE_CODE, GARAGE_NOTES, checkCode, codesMatching, digitsOf } from './garage';
+import { GARAGE_CODE, GARAGE_NOTES, GARAGE_WRONG_TRACE, checkCode, codesMatching, digitsOf } from './garage';
 
 type E = ReturnType<typeof createEngine>;
 const g = (e: E, event: 'start' | 'note' | 'spotted' | 'code' | 'leave', value?: string) => e.dispatch({ type: 'garage', event, value });
@@ -59,7 +59,7 @@ describe('mission 6: parking garage job', () => {
   it('wrong codes beep and raise suspicion; leaving without the cage does not pay', () => {
     const e = start();
     g(e, 'code', '1234');
-    expect(e.getState().trace).toBe(8);
+    expect(e.getState().trace).toBe(GARAGE_WRONG_TRACE);
     g(e, 'leave');
     expect(e.getState().jobPhase).toBe('briefed');
     expect(e.getState().xmr).toBeLessThan(0.5);
@@ -82,9 +82,9 @@ describe('mission 6: parking garage job', () => {
     expect(e.getState().chat.at(-1)!.text).toContain('add up to 20');
   });
 
-  it('fail: caught in the flashlight four times burns the test', () => {
+  it('fail: caught in the flashlight three times burns the test', () => {
     const e = start();
-    for (let i = 0; i < 3; i++) g(e, 'spotted');
+    for (let i = 0; i < 2; i++) g(e, 'spotted');
     expect(e.getState().jobPhase).toBe('inside');
     g(e, 'spotted');
     expect(e.getState().jobPhase).toBe('burned');

@@ -56,8 +56,8 @@ export function checkCode(code: string): 'open' | 'wrong' | 'invalid' {
   return code === GARAGE_CODE ? 'open' : 'wrong';
 }
 
-export const GARAGE_SPOT_TRACE = 25; // suspicion per flashlight catch
-export const GARAGE_WRONG_TRACE = 8; // the keypad beeps loudly on a wrong code
+export const GARAGE_SPOT_TRACE = 34; // suspicion per flashlight catch (balance: the third catch ends it)
+export const GARAGE_WRONG_TRACE = 12; // the keypad beeps loudly on a wrong code (a failed login is 8)
 
 export const garagePost: Omit<ForumPost, 'status' | 'id'> & { minRep: number } = {
   handle: 'late_night_lena',

@@ -149,7 +149,7 @@ export const whoSetYouUp: Investigation = {
   required: ['relay', 'capture', 'hash', 'tip'],
   suspects: ['leglday_larry', 'coin_op_carla', 'the_undercity_mods', 'dj_static', 'late_night_lena'],
   culprit: 'leglday_larry',
-  traceInside: 0.5,
+  traceInside: 0.9, // balance: steepest in the campaign, but only ~3 steps on board-db
   noisy: (line, host) => (host === 'bdb' && /select\s+\*\s+from\s+payments\s*"?\s*$/i.test(line.replace(/^sql\s+/, '')) ? 4 : 0),
   payout: 0,
   rep: 4,
