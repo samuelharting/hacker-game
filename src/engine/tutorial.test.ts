@@ -10,7 +10,7 @@ const term = (e: E, input: string) => e.dispatch({ type: 'term', input });
 const step = (e: E) => tutorialStep(e.getState())?.id ?? null;
 
 describe('first-run tutorial', () => {
-  it('walks look -> take -> scan -> read -> login -> tv -> cleanup -> out, then goes away', () => {
+  it('walks look -> take -> scan -> read -> login -> tv -> root -> cleanup -> out, then goes away', () => {
     const e = createEngine();
     expect(step(e)).toBe('look');
     e.dispatch({ type: 'tutorial', op: 'look' });
@@ -26,6 +26,10 @@ describe('first-run tutorial', () => {
     term(e, 'login signage Pump1tUp!');
     expect(step(e)).toBe('tv');
     term(e, 'tv set "hi"');
+    expect(step(e)).toBe('root');
+    term(e, 'login admin admin');
+    term(e, 'sudo -i');
+    term(e, 'cat /root/flag.txt');
     expect(step(e)).toBe('cleanup');
     term(e, 'cleanup');
     expect(step(e)).toBe('out');

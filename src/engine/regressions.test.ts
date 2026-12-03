@@ -6,7 +6,7 @@ type E = ReturnType<typeof createEngine>;
 const term = (e: E, input: string) => e.dispatch({ type: 'term', input });
 const chat = (e: E, input: string) => e.dispatch({ type: 'chat', input });
 const ghost = (e: E) => e.getState().chat.filter((m) => m.from === 'model').at(-1)!;
-const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'cleanup', 'disconnect'];
+const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect'];
 
 function arcadeWon(): E {
   const e = createEngine();

@@ -14,7 +14,7 @@ const output = (e: E) => e.getState().terminal.at(-1)!;
 const gymReady = () => {
   const e = createEngine();
   e.dispatch({ type: 'takeJob', id: 'neon-gym' });
-  term(e, 'scan', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'cleanup');
+  term(e, 'scan', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup');
   return e;
 };
 const arcade = () => {
@@ -165,7 +165,7 @@ describe('bug hunt: evidence', () => {
 
 describe('bug hunt: ghost boundary', () => {
   it.each([
-    'reset', 'buy relay', 'tv set nope', 'cleanup', 'accuse kev', 'eval reset',
+    'reset', 'buy relay', 'tv set nope', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'accuse kev', 'eval reset',
     'cat wordlists/rockyou-lite.txt | reset', 'scan | reset', 'crack signage-ctl',
     '"reset"', '$(reset)', 'echo okay | crack signage-ctl',
     'status; reset', 'status && reset', 'status\nreset', 'echo "reset | buy relay"',
@@ -180,7 +180,8 @@ describe('bug hunt: ghost boundary', () => {
     expect(e.getState().upgrades).toEqual([]);
     expect(e._internal().tvMsg).toBe('hi');
     expect(e._internal().usedCrack).toBe(false);
-    expect(e._internal().logsWiped).toBe(true);
+    // re-authenticating writes a fresh log line, so the clean state is gone again
+    expect(e._internal().logsWiped).toBe(command !== 'login admin admin');
   });
 });
 
@@ -261,7 +262,7 @@ describe('bug hunt: save compatibility and mission resume', () => {
   it('gym can finish after reloading at every command boundary', () => {
     let e = createEngine();
     e.dispatch({ type: 'takeJob', id: 'neon-gym' });
-    for (const command of ['scan', 'connect frontdesk-pc', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set hi', 'cleanup', 'disconnect']) {
+    for (const command of ['scan', 'connect frontdesk-pc', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set hi', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect']) {
       e = resume(e);
       term(e, command);
     }

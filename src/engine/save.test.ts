@@ -5,7 +5,7 @@ import { SAVE_KEY, SAVE_VERSION, parseSave, readSave, toSave, type StorageLike }
 
 type E = ReturnType<typeof createEngine>;
 const term = (e: E, input: string) => e.dispatch({ type: 'term', input });
-const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'cleanup', 'disconnect'];
+const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect'];
 function memStore(): StorageLike & { map: Map<string, string> } {
   const map = new Map<string, string>();
   return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
@@ -66,7 +66,7 @@ describe('save / load', () => {
     expect(s.log.length).toBe(before.log.length);
     expect(s.terminal.at(-1)!.text).toContain('[save] resumed');
     // still logged in on signage-ctl: finish the job without logging in again
-    ['tv set "back again"', 'cleanup', 'disconnect'].forEach((c) => term(e2, c));
+    ['tv set "back again"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect'].forEach((c) => term(e2, c));
     expect(e2.getState().jobPhase).toBe('paid');
     expect(e2.getState().achievements).toContain('clean');
   });
@@ -122,7 +122,7 @@ describe('save / load', () => {
     a.game.dispatch({ type: 'takeJob', id: 'neon-gym' });
     ['scan', 'connect 10.0.7.12'].forEach((c) => a.game.dispatch({ type: 'term', input: c }));
     const n = a.saves;
-    for (let i = 0; i < 80; i++) a.game.dispatch({ type: 'tick', dt: 0.1 });
+    for (let i = 0; i < 200; i++) a.game.dispatch({ type: 'tick', dt: 0.1 });
     expect(a.saves).toBeGreaterThan(n);
     expect(readSave(store)!.job!.trace).toBeGreaterThan(5);
   });

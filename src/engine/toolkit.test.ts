@@ -24,7 +24,7 @@ describe('toolkit wired into the terminal', () => {
     term(e, 'scan -sV -p 22,23 signage-ctl');
     const o = lastOut(e);
     expect(o).toMatch(/PORT\s+STATE\s+SERVICE\s+VERSION/);
-    expect(o).toMatch(/22\/tcp\s+open\s+ssh\s+SignageCtl 3.4 shell/);
+    expect(o).toMatch(/22\/tcp\s+open\s+ssh\s+OpenSSH 8\.9/);
     expect(o).toMatch(/23\/tcp\s+closed\s+telnet/);
     expect(o).toContain('(1 host up)');
     expect(o).not.toContain('8080/tcp');

@@ -3,6 +3,8 @@
 // Lesson: audit logs + data integrity (trust the cabinet, not the API), base64 is not encryption.
 import type { Investigation } from './types';
 import type { Row, VFS } from '../shell';
+import type { HttpReply, HttpReq } from '../net';
+import type { Host } from '../world';
 import { toB64 } from '../shell';
 
 const ID = 'arcade-kingpin';
@@ -88,26 +90,72 @@ export const arcadeKingpin: Investigation = {
   },
   intro: [
     'carla dropped the case files on your relay: ~/cases/arcade-kingpin/  (brief.txt, scores.log)',
-    'her office box is palace-office 10.0.42.10 (creds are in the brief). trace = the culprit noticing you poking around.',
-    'tip: `cat` on big logs is loud. `grep` what you need.',
+    'her office box is palace-office 10.0.42.10 (creds are in the brief). the leaderboard API on :8080 is the way in. trace = the culprit noticing you.',
+    'chain: log analysis, web enum, SQLi, token decode, then root. tip: `cat` on big logs is loud. `grep` what you need.',
   ],
   ghostIntro: "arcade job. read the brief, then let me triage the score log: ask me to 'find the weird rows in the score log'.",
   subnet: '10.0.42.0/24',
-  hosts: () => [
+  hosts: (): Host[] => {
+    const accounts = [
+      { user: 'carla', pass: 'Muncher4Life', groups: ['staff'], home: '/home/carla', sudo: 'all' as const },
+    ];
+    const apiAuth = (h: string) => h === CARLA_AUTH || h === KEV_AUTH;
+    return [
     {
       ip: '10.0.42.10', id: 'office', name: 'palace-office', kind: 'server', access: 'login', user: 'carla', pass: 'Muncher4Life',
-      ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 8.9 (PalaceOS)' }, { port: '3306/tcp', service: 'mysql', version: 'MariaDB 10.6 (leaderboard)' }, { port: '8080/tcp', service: 'http', version: 'Leaderboard admin-api 0.3 (HTTP Basic auth)' }],
+      accounts,
+      ssh: { banner: 'PalaceOS 4.2 LTS palace-office (GNU/Linux 5.15.0-91-generic x86_64)' },
+      kernel: '5.15.0-91-generic',
+      ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 8.9p1 Ubuntu' }, { port: '3306/tcp', service: 'mysql', version: 'MariaDB 10.6 (leaderboard)' }, { port: '8080/tcp', service: 'http', version: 'Leaderboard admin-api 0.3 (HTTP Basic)' }],
       files: [
         { name: 'shifts.txt', body: ['week of nov 8', 'day manager: marco (mon-fri 10-6)', 'closer: kev (fri, sat, sun + "whenever")', 'repair: dmitri (ON VACATION nov 8-15, at the beach, again. laptop left in the back room)', '', 'reminder: last one out turns off the claw machine. it gets lonely.'].join('\n') },
         { name: 'todo.txt', body: ['- fix cab-11 joystick (dmitri, when back)', '- ask kev why the power bill went up at 3am', '- buy more tickets (the paper kind)'].join('\n') },
       ],
+      flag: 'UNDERCITY{basic_auth_is_not_encryption}',
+      suid: [{ path: '/usr/bin/find', note: 'GTFOBins: find . -exec /bin/sh -p \\; -quit' }],
+      processes: ['root         1  0.0  0.2   9810  5011 ?        Ss   Nov14   0:01 /sbin/init', 'mysql      611  0.1  2.1 440112 88120 ?        Ssl  Nov14   3:22 /usr/sbin/mariadbd', 'root       802  0.0  0.2   7110  4300 ?        Ss   Nov14   0:00 nginx: master process'],
+      http: {
+        server: 'nginx/1.18.0 (Ubuntu)',
+        port: 8080,
+        words: ['/api', '/api/scores', '/debug', '/admin', '/api/scores/add'],
+        routes: [
+          { method: 'GET', path: '/', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<h1>Palace leaderboard API</h1><p>GET /api/scores?top=10</p>' }) },
+          { method: 'GET', path: '/api/scores', handle: (r: HttpReq) => {
+            const want = r.query.initials ?? '';
+            const all = scoreRows();
+            const rows = want ? all.filter((x) => x.ini.toLowerCase() === want.toLowerCase()) : all.slice(-10);
+            const out = rows.map((x) => `${x.day} ${x.time} ${x.cab} ${x.ini} ${x.score} coins=${x.coins} source=${x.source}`);
+            return { status: 200, headers: { 'Content-Type': 'text/plain' }, body: out.join('\n') || '(0 rows)' };
+          }, injectable: { initials: 'scores' } },
+          { method: 'POST', path: '/api/scores/add', handle: (r: HttpReq): HttpReply => {
+            const auth = r.headers.Authorization ?? '';
+            const tok = auth.replace(/^Basic\s+/i, '');
+            if (!apiAuth(tok)) return { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="scores"' }, body: 'auth required' };
+            return { status: 201, headers: { 'Content-Type': 'application/json' }, body: `{"ok":true,"initials":"${r.form.initials ?? '?'}","score":${r.form.score ?? 0}}` };
+          }, hidden: true },
+          { method: 'GET', path: '/debug', hidden: true, handle: () => ({ status: 200, headers: { 'Content-Type': 'text/plain' }, body: ['# debug: last deploy env', 'API_USER=carla', `API_TOKEN=${CARLA_AUTH}`, 'KIOSK_USER=kev', `KIOSK_TOKEN=${KEV_AUTH}`, 'VALIDATE_COINS=false'].join('\n') }) },
+          { method: 'GET', path: '/admin', auth: 'basic', hidden: true, handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<h2>Palace admin</h2><p>POST /api/scores/add</p>' }) },
+        ],
+      },
+      tables: officeTables(),
       fs: {
         '/var/log/leaderboard/admin-api.log': { content: apiLog(), owner: 'leaderboard' },
         '/var/lib/dhcp/leases.txt': { content: ['10.0.42.10  palace-office       (carla)', '10.0.42.11  lobby-tv-board      (kiosk)', '10.0.42.23  repair-laptop       (checked out: dmitri)', '10.0.42.37  cab-07              (galaxy muncher)', '10.0.42.41  marco-phone', '10.0.42.44  kev-phone'].join('\n') },
         '/etc/leaderboard/api.conf': { content: ['# leaderboard admin api', 'listen = 0.0.0.0:8080', 'auth = basic        # TODO real auth some day', 'validate_coins = false   # cabinets send coins, api does not care', 'users = carla, kev'].join('\n') },
       },
-      tables: officeTables(),
       banner: 'PalaceOS office box :: "if it says KNG, it is not me" -carla',
+    },
+    {
+      ip: '10.0.42.23', id: 'laptop', name: 'repair-laptop', kind: 'device', access: 'login', user: 'kev', pass: 'arcadeking!',
+      accounts: [{ user: 'kev', pass: 'arcadeking!', groups: ['staff'], home: '/home/kev' }],
+      ssh: { banner: 'dmitri\'s repair laptop (do not install games) - stays on the bench' },
+      ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 8.9p1 Ubuntu' }],
+      files: [
+        { name: 'bench.txt', body: ['DVD-RW: cab-11 (scratched, test)', 'spare PSU (the 400W)', 'monitor cable, HDMI', 'note: kev keeps remoting in from his phone. server monitor app. 10.0.42.44'].join('\n') },
+        { name: 'monitor-install.txt', body: ['Server Monitor APK', 'installed 2026-11-08 by K.E.V.', 'account: kev@palace.invalid', 'watches: 10.0.42.10 (palace-office) via the API', 'push alerts on: logins, api calls, 3am anything'].join('\n') },
+      ],
+      banner: 'repair-laptop :: dmitri\'s bench machine, left logged in',
+      hiddenUntil: 'scan',
     },
     {
       ip: '10.0.42.37', id: 'cab', name: 'cab-07', kind: 'device', access: 'open', hiddenUntil: 'scan', home: '/opt/muncher',
@@ -115,16 +163,18 @@ export const arcadeKingpin: Investigation = {
       files: [{ name: 'service_menu.txt', body: ['GALAXY MUNCHER SERVICE MENU', '1. coin test ......... OK', '2. joystick test ..... OK', '3. high score table .. LOCAL ONLY (cabinet does not accept remote scores)', '4. ghost mode ........ ENABLED (it is a pac-like game, the ghosts are normal)'].join('\n') }],
       banner: 'cab-07 :: GALAXY MUNCHER :: insert coin',
     },
-  ],
+  ];
+  },
   caseFiles,
   objectives: [
     { id: 'impossible', text: 'spot the impossible scores in the cabinet log' },
     { id: 'api', text: 'find how KNG scores got into the database' },
     { id: 'who', text: 'decode who sent them' },
+    { id: 'root', text: 'take root on the office box and grab the flag' },
   ],
   clues: [
     { id: 'impossible', note: 'KNG only scores around 3am (arcade closes at 11pm), with coins=0. a cabinet does not run without coins.', match: (e) => used(e.line) && /KNG/.test(e.out) && /coins=0/.test(e.out) },
-    { id: 'api', note: "every KNG row in the database came from source 'admin-api', not a cabinet.", match: (e) => e.host === 'office' && e.line.startsWith('sql') && /admin-api/.test(e.out) && /KNG/.test(e.out) },
+    { id: 'api', note: "every KNG row in the database came from source 'admin-api', not a cabinet.", match: (e) => /^(sql|sqlmap)\b/.test(e.line) && /admin-api/.test(e.out) && /KNG/.test(e.out) },
     { id: 'ip', note: 'the KNG POSTs to /api/scores all come from 10.0.42.23.', match: (e) => /10\.0\.42\.23/.test(e.out) && /POST \/api\/scores/.test(e.out) && /KNG/.test(e.out) },
     { id: 'laptop', note: "10.0.42.23 is the repair laptop, checked out to dmitri. who is on vacation.", match: (e) => /10\.0\.42\.23\s+repair-laptop/.test(e.out) },
     { id: 'who', note: "the auth header decodes to kev:arcadeking! . that is kev's login.", match: (e) => /kev:arcadeking!/.test(e.out) },
@@ -139,10 +189,10 @@ export const arcadeKingpin: Investigation = {
   rep: 3,
   hint(found) {
     if (!found.has('impossible')) return "start with ~/cases/arcade-kingpin/scores.log. sort it by score, or count rows per initials. what's weird about KNG's rows?";
-    if (!found.has('api')) return "cabinets need coins. so how did KNG's rows get in? log into palace-office and ask the scores table where rows came from: sql \"SELECT * FROM scores WHERE initials = 'KNG'\"";
-    if (!found.has('ip')) return 'admin-api means the HTTP API. its log is in /var/log/leaderboard/. grep it for KNG, do not cat the whole thing.';
-    if (!found.has('who')) return 'those log lines carry an auth= value. that is HTTP Basic: user:password in base64. cut it out and base64 -d it.';
-    return "you have enough. careful with names: an IP points at a device, not a person. when you're sure: accuse <name>.";
+    if (!found.has('api')) return "cabinets need coins. so how did KNG's rows get in? the box runs an API on 8080: gobuster it, or sqlmap the scores parameter: sqlmap -u \"http://10.0.42.10:8080/api/scores?initials=KNG\" --dump";
+    if (!found.has('ip')) return 'the API keeps its own access log: /var/log/leaderboard/admin-api.log on the box. grep it for KNG.';
+    if (!found.has('who')) return 'a debug endpoint on 8080 leaks the deploy env, tokens included. the auth token is base64: user:password. decode it.';
+    return "you have enough. when you're sure: accuse <name>. and while you're on the box, carla is sudo-all: sudo -i, then cat /root/flag.txt.";
   },
   winText: [
     'carla: "KEVIN." (she typed it in caps. you could hear it.)',

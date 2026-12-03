@@ -60,6 +60,8 @@ export function parseJob(x: unknown): JobSave | null {
     flags: pick(j.flags, isBool),
     connected: typeof j.connected === 'string' ? j.connected : null,
     authed: strs(j.authed),
+    roots: strs(j.roots),
+    users: pick(j.users, isStr),
     found: strs(j.found),
     cwd: pick(j.cwd, isStr),
     marks: pick(j.marks, isStr),

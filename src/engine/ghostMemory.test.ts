@@ -7,7 +7,7 @@ type E = ReturnType<typeof createEngine>;
 const term = (e: E, input: string) => e.dispatch({ type: 'term', input });
 const chat = (e: E, input: string) => e.dispatch({ type: 'chat', input });
 const ghost = (e: E) => e.getState().chat.filter((m) => m.from === 'model').at(-1)!;
-const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'cleanup', 'disconnect'];
+const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect'];
 const LOG = ['ana 900 14:02', 'KING 99999 03:11', 'bo 120 14:30', 'KING 88888 03:12', 'ana 300 15:00', 'KING 97000 03:15', 'bo 50 16:00', 'ana 410 17:20', 'cy 75 18:00', 'ana 220 19:00'].join('\n');
 
 describe('ghost memory + trust meter', () => {

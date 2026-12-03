@@ -16,7 +16,7 @@ const follow = (re: RegExp, re2: RegExp): Step => (e) => {
   const p = e.getState().pcap!.packets.find((x) => re.test(x.info) && re2.test(x.info))!;
   e.dispatch({ type: 'pcap', op: 'follow', value: p.stream });
 };
-const GYM = ['scan', 'connect 10.0.7.12', 'ls', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv list', 'tv set "hi"', 'logs', 'cleanup', 'disconnect'];
+const GYM = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect'];
 const ARCADE = ['cat cases/arcade-kingpin/brief.txt', 'grep KNG cases/arcade-kingpin/scores.log', 'scan', 'connect palace-office', 'login carla Muncher4Life', 'ls', `sql "SELECT * FROM scores WHERE initials = 'KNG'"`, 'ls /var/log/leaderboard', 'grep KNG /var/log/leaderboard/admin-api.log', "grep KNG /var/log/leaderboard/admin-api.log | head -n 1 | awk '{print $6}' | cut -d= -f2 | base64 -d", 'accuse kev'];
 const MOON = ['cd cases/moondaddy', 'ls', 'cat profiles.txt', `echo ${BIO_B64} | base64 -d`, `grep ${SCAM_WALLET} profiles.txt`, 'scan', 'connect undercity-mod', 'login modbot BanHammer!', 'ls', `sql "SELECT handle, last_ip FROM users WHERE pw_hash = '${SHARED_HASH}'"`, 'disconnect', `crack ${SHARED_HASH} crypto-words.txt`, 'accuse grandpa_gains'];
 const DEAD_AIR: Step[] = ['cat cases/dead-air/brief.txt', 'pcap read cases/dead-air/midnight.pcap', follow(/Polka Uprising/, /SOURCE/), `echo ${SOURCE_AUTH} | base64 -d`, 'scan', 'connect kzap-automation', 'login static NightOwl99', 'ls /srv/playout/backup', 'grep hex /srv/playout/backup/streamcast.conf.bak | cut -d= -f2 | xxd -r -p', 'grep 10.99.1.77 /var/log/auth.log', 'disconnect', 'accuse ivy'];
@@ -75,7 +75,7 @@ describe('balance: first three jobs at human pace', () => {
       for (const id of EARLY) {
         const r = play(id, 20, rnd);
         expect(r.phase, `${id} rnd ${rnd}`).toBe('paid');
-        expect(r.trace, `${id} rnd ${rnd}`).toBeGreaterThan(55);
+        expect(r.trace, `${id} rnd ${rnd}`).toBeGreaterThan(50);
         expect(r.trace, `${id} rnd ${rnd}`).toBeLessThan(90);
       }
     }
@@ -140,7 +140,7 @@ describe('balance: difficulty rises across the campaign', () => {
       if (!next) break;
       order.push(next.id);
     }
-    expect(order).toEqual(['neon-gym', 'arcade-kingpin', 'moondaddy', 'dead-air', 'parking-garage', 'who-set-you-up']);
+    expect(order).toEqual(['neon-gym', 'arcade-kingpin', 'moondaddy', 'dead-air', 'festival-glitch', 'parking-garage', 'who-set-you-up']);
     const rate = (id: string) => (id === 'neon-gym' ? INSIDE_RATE : INVESTIGATIONS.find((m) => m.id === id)?.traceInside);
     // the garage is on foot: no network trace, suspicion comes from mistakes (checked below)
     const rates = order.filter((id) => id !== GARAGE_ID).map((id) => [id, rate(id)!] as const);

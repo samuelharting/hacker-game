@@ -40,7 +40,9 @@ describe('mission 3: moondaddy', () => {
     expect(lastLines(e)).toContain(SHARED_HASH);
     term(e, `hashid ${SHARED_HASH}`);
     term(e, `sql "SELECT handle, last_ip FROM users WHERE pw_hash = '${SHARED_HASH}'"`);
-    expect(lastLines(e)).toContain('[evidence] MoonDaddy and grandpa_gains have the exact same password hash');
+    expect(lastLines(e)).toContain('same unsalted MD5 hash');
+    term(e, 'sudo -i');
+    term(e, 'cat /root/flag.txt');
     term(e, 'disconnect');
     term(e, `crack ${SHARED_HASH} crypto-words.txt`);
     expect(lastLines(e)).toContain('tothemoon1');

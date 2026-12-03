@@ -176,11 +176,13 @@ function lookForCreds(w: Internal): SidekickReply {
 export function hint(s: GameState, w: Internal): string {
   if (!w.scanned) return "scan the network first. type `scan` or tell me to.";
   if (!w.authed.has('sign')) {
-    if (w.readNotes) return 'you have the signage login from notes.txt. connect to signage-ctl and log in.';
-    return 'the signage box needs a login. quiet way: check the front desk pc\'s open share. loud way: crack it.';
+    if (w.readNotes) return 'you have the signage login from notes.txt. `ssh signage@10.0.7.40` and type it at the prompt.';
+    return "the signage box needs a login. quiet way: curl the front desk share's notes.txt. loud way: hydra the login.";
   }
-  if (!s.flags.tvsHacked) return 'you\'re in signage-ctl. put something on the tvs: `tv set "msg"`.';
-  if (!w.logsWiped) return 'tvs are done. wipe our entries on signage-ctl (`cleanup`) before we leave.';
+  if (!s.flags.tvsHacked) return 'you\'re in signage-ctl. the admin API is the door: curl -u signage:Pump1tUp! -d "msg=..." http://10.0.7.40:8080/api/playlist.';
+  if (!w.roots.has('sign')) return 'TVs are done. escalate: there is a factory admin/admin account, `sudo -i`, then cat /root/flag.txt.';
+  if (!s.flags.flagCaptured) return 'you are root. grab the flag: `cat /root/flag.txt`.';
+  if (!w.logsWiped) return 'flag in hand. wipe the logs as root (`cleanup`) before we leave.';
   return 'all clean. `disconnect` and get paid.';
 }
 

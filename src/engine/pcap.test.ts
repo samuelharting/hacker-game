@@ -59,7 +59,7 @@ describe('viewer in the game', () => {
     e.dispatch({ type: 'pcap', op: 'follow', value: post.stream });
     v = e.getState().pcap!;
     expect(v.follow).toBe(post.stream);
-    for (const c of ['scan', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "sniffed"', 'cleanup', 'disconnect']) term(e, c);
+    for (const c of ['scan', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "sniffed"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect']) term(e, c);
     const s = e.getState();
     expect(s.jobPhase).toBe('paid');
     expect(s.debrief!.find((d) => d.topic === 'Credentials')!.whatHappened).toContain('sniffed');

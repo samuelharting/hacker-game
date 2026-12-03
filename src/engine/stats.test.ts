@@ -6,7 +6,7 @@ import { countCommand, favoriteCommand, fmtDuration, freshStats, parseStats, rec
 type E = ReturnType<typeof createEngine>;
 const term = (e: E, input: string) => e.dispatch({ type: 'term', input });
 const tick = (e: E, sec: number) => { for (let i = 0; i < sec * 10; i++) e.dispatch({ type: 'tick', dt: 0.1 }); };
-const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'cleanup', 'disconnect'];
+const gym = ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect'];
 
 describe('player stats', () => {
   it('counts typed commands per verb, favorite has a stable tie-break', () => {

@@ -40,6 +40,8 @@ describe('mission 4: dead air', () => {
     expect(lastLines(e)).toContain('[evidence] a world-readable backup');
     term(e, 'grep 10.99.1.77 /var/log/auth.log');
     expect(lastLines(e)).toContain('[evidence] ivy (fired oct 31');
+    term(e, 'exploit CVE-2024-6387');
+    term(e, 'cat /root/flag.txt');
     const before = e.getState().xmr;
     term(e, 'accuse ivy');
     const s = e.getState();

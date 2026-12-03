@@ -4,6 +4,7 @@
 // Lesson: phishing red flags, verify before you trust, password reuse links identities.
 import type { Investigation } from './types';
 import type { Row, VFS } from '../shell';
+import type { HttpReq, HttpReply } from '../net';
 import { md5, toB64 } from '../shell';
 
 const ID = 'moondaddy';
@@ -95,15 +96,57 @@ export const moonDaddy: Investigation = {
   hosts: () => [
     {
       ip: '10.66.0.5', id: 'mod', name: 'undercity-mod', kind: 'server', access: 'login', user: 'modbot', pass: 'BanHammer!',
-      ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 9.3' }, { port: '443/tcp', service: 'https', version: 'undercity mod panel 4.2' }, { port: '5432/tcp', service: 'postgresql', version: 'PostgreSQL 15 (forum users)' }],
+      accounts: [{ user: 'modbot', pass: 'BanHammer!', groups: ['mods'], home: '/home/modbot', sudo: 'all' }],
+      ssh: { banner: 'undercity mod panel :: be nice, be fair, be read-only' },
+      kernel: '6.1.0-18-amd64',
+      ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 9.3' }, { port: '80/tcp', service: 'http', version: 'undercity mod panel 4.2 (basic auth)' }, { port: '5432/tcp', service: 'postgresql', version: 'PostgreSQL 15 (forum users)' }],
       files: [
         { name: 'mod_rules.txt', body: ['1. no doxxing', '2. no banning people you just do not like (vexx)', '3. junior mods get read access to the panel query log so they "learn"', '4. whoever keeps changing the forum font to comic sans: we will find you'].join('\n') },
       ],
+      flag: 'UNDERCITY{password_reuse_links_identities}',
+      suid: [{ path: '/usr/bin/pkexec', note: 'polkit, version 0.105' }],
+      exploits: [{ id: 'CVE-2021-4034', title: 'polkit pkexec 0.105 - Local Privilege Escalation (PwnKit)', root: true }],
+      version: 'linux kernel 6.1',
+      processes: ['root         1  0.0  0.2   9810  5011 ?        Ss   Nov14   0:01 /sbin/init', 'postgres   744  0.1  1.2 300112 48810 ?        Ssl  Nov14   1:02 postgres', 'root       912  0.0  0.2   7110  4300 ?        Ss   Nov14   0:00 nginx: master process'],
       fs: {
         '/var/log/panel/queries.log': { content: ['2026-11-14 22:01 grandpa_gains  SELECT handle FROM users WHERE handle = \'MoonDaddy\'', '2026-11-14 22:02 grandpa_gains  SELECT * FROM reports WHERE handle = \'MoonDaddy\'', '2026-11-14 22:05 grandpa_gains  DELETE FROM reports WHERE id = 99   -- (denied: junior mods are read-only)', '2026-11-15 09:12 crypto_clara  (not a mod. tried anyway. denied.)'].join('\n') },
       },
       tables: { users: users() },
+      http: {
+        server: 'nginx/1.24.0',
+        port: 80,
+        words: ['/admin', '/users', '/qlog', '/robots.txt'],
+        routes: [
+          { method: 'GET', path: '/', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<h1>undercity mod panel</h1><p>read-only mirror. <a href="/users">users</a> · <a href="/qlog">query log</a></p>' }) },
+          { method: 'GET', path: '/robots.txt', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/plain' }, body: 'User-agent: *\nDisallow: /admin\nDisallow: /qlog' }) },
+          { method: 'GET', path: '/users', auth: 'basic', handle: (r: HttpReq): HttpReply => {
+            const q = r.query.q ?? '';
+            const rows = q ? users().filter((x) => String(x.handle).toLowerCase().includes(q.toLowerCase())) : users();
+            const out = ['handle            joined      posts   last_ip       pw_hash'].concat(rows.map((x) => `${String(x.handle).padEnd(17)} ${x.joined}  ${String(x.posts).padStart(5)}  ${String(x.last_ip).padEnd(13)} ${x.pw_hash}`));
+            return { status: 200, headers: { 'Content-Type': 'text/plain' }, body: out.join('\n') };
+          }, injectable: { q: 'users' } },
+          { method: 'GET', path: '/qlog', auth: 'basic', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/plain' }, body: "2026-11-14 22:01 grandpa_gains  SELECT handle FROM users WHERE handle = 'MoonDaddy'\n2026-11-14 22:02 grandpa_gains  SELECT * FROM reports WHERE handle = 'MoonDaddy'\n2026-11-14 22:05 grandpa_gains  DELETE FROM reports WHERE id = 99\n2026-11-15 09:12 crypto_clara  (not a mod. tried anyway. denied.)" }) },
+          { method: 'GET', path: '/admin', auth: 'basic', hidden: true, handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<h2>admin</h2><p>ban / unban / edit users (junior mods read-only)</p>' }) },
+        ],
+      },
       banner: 'undercity mod panel :: be nice, be fair, be read-only',
+    },
+    {
+      ip: '10.66.0.20', id: 'forum', name: 'forum-public', kind: 'server', access: 'open', hiddenUntil: 'scan',
+      ports: [{ port: '80/tcp', service: 'http', version: 'undercity forum (read-only profile mirror)' }],
+      http: {
+        server: 'nginx/1.24.0',
+        port: 80,
+        words: ['/u/MoonDaddy', '/u/grandpa_gains', '/u/vexx'],
+        routes: [
+          { method: 'GET', path: '/', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<h1>undercity forum</h1><p>profiles: /u/&lt;handle&gt;</p>' }) },
+          { method: 'GET', path: '/u/MoonDaddy', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: `<h2>MoonDaddy</h2><p>joined 2026-11-01 · posts 31</p><p>bio: *** daily giveaways *** ${BIO_B64}</p><p>tipjar: ${SCAM_WALLET}</p>` }) },
+          { method: 'GET', path: '/u/grandpa_gains', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: `<h2>grandpa_gains</h2><p>joined 2018-08-08 · posts 2210 · junior mod since nov</p><p>"patience is the real alpha"</p><p>tipjar: ${SCAM_WALLET}</p>` }) },
+          { method: 'GET', path: '/u/vexx', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<h2>vexx</h2><p>joined 2019-03-14 · posts 9120</p><p>i post a lot. deal with it.</p>' }) },
+        ],
+      },
+      files: [],
+      banner: 'forum read-only mirror',
     },
   ],
   caseFiles,
@@ -111,11 +154,12 @@ export const moonDaddy: Investigation = {
     { id: 'bio', text: 'decode what is hidden in the MoonDaddy bio' },
     { id: 'reuse', text: 'link MoonDaddy to a real account' },
     { id: 'wallet', text: 'follow the money (the scam wallet)' },
+    { id: 'root', text: 'escalate on the mod box and grab the flag' },
   ],
   clues: [
     { id: 'bio', note: 'the bio blob decodes to an ad: "giveaway bot by @lil_satoshi". he sells the bot. that makes him a vendor, not the operator.', match: (e) => /giveaway bot by @lil_satoshi/.test(e.out) },
     { id: 'hashtype', note: `MoonDaddy's password hash is plain unsalted MD5.`, match: (e) => /^hashid\b/.test(e.line) && e.line.includes(SHARED_HASH) && /MD5/.test(e.out) },
-    { id: 'reuse', note: 'MoonDaddy and grandpa_gains have the exact same password hash. same password, same person (or very close).', match: (e) => e.host === 'mod' && /^sql\b/.test(e.line) && /MoonDaddy/.test(e.out) && /grandpa_gains/.test(e.out) && (e.out + e.line).includes(SHARED_HASH) },
+    { id: 'reuse', note: 'MoonDaddy and grandpa_gains have the exact same unsalted MD5 hash. same password, same person (or very close).', match: (e) => (e.host === 'mod' && /^sql\b/.test(e.line) || /^curl\b/.test(e.line)) && /MoonDaddy/.test(e.out) && /grandpa_gains/.test(e.out) && (e.out + e.line).includes(SHARED_HASH) },
     { id: 'cracked', note: `the shared password is "${SHARED_PW}". somebody really believes.`, match: (e) => e.out.includes(`: ${SHARED_PW}`) },
     { id: 'wallet', note: 'the scam wallet is also grandpa_gains\' tip jar. he sends victims to his own wallet.', match: (e) => analysed(e.line) && e.out.includes(SCAM_WALLET) && /grandpa_gains/.test(e.out) },
     { id: 'insider', note: 'grandpa_gains has been checking the MoonDaddy reports in the mod panel and tried to delete one.', match: (e) => /grandpa_gains\s+DELETE/.test(e.out) },
@@ -128,10 +172,10 @@ export const moonDaddy: Investigation = {
   payout: 0.9,
   rep: 3,
   hint(found) {
-    if (!found.has('bio')) return "MoonDaddy's bio ends in a base64 blob. decode it (or ask me to). then think about what it does and doesn't prove.";
-    if (!found.has('reuse')) return 'log into undercity-mod. the users table has password hashes. find MoonDaddy\'s, run hashid on it, then ask: does anyone else have the same hash?';
-    if (!found.has('wallet')) return 'follow the money. reports.txt has the wallet victims paid. grep that address across profiles.txt.';
-    return "a hash match and a wallet match. that's two independent links to one handle. when you're sure: accuse <handle>.";
+    if (!found.has('bio')) return "MoonDaddy's bio ends in a base64 blob. fetch the profile (curl http://10.66.0.20/u/MoonDaddy) and decode it. then think about what it proves.";
+    if (!found.has('reuse')) return "the panel lists users. gobuster 10.66.0.5, then: curl -u modbot:BanHammer! \"http://10.66.0.5/users?q=MoonDaddy\" (or sqlmap that q= param). compare hashes across users.";
+    if (!found.has('wallet')) return 'follow the money. reports.txt has the wallet victims paid. grep that address across profiles.txt and the scraped profiles.';
+    return "a hash match and a wallet match. when you're sure: accuse <handle>. the modbox is sudo-all: sudo -i, cat /root/flag.txt.";
   },
   winText: [
     'the_undercity_mods: confirmed. grandpa_gains is MoonDaddy. the "3 grandkids" were 3 more sock puppets.',

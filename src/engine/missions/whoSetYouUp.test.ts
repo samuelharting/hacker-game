@@ -36,6 +36,12 @@ function solved(): E {
   term(e, 'login mod_ro readonly42');
   term(e, `sql "SELECT * FROM payments WHERE to_handle = 'task_force_tipline'"`);
   expect(lastLines(e)).toContain('[evidence] payment 4471');
+  term(e, 'sudo -i');
+  term(e, 'cat /root/flag.txt');
+  term(e, 'ssh busadmin@172.20.4.10');
+  term(e, FRAME_PW);
+  term(e, 'curl -s -u busadmin:legday4life -d "slide=PAY YOUR GYM DUES. -n0body" http://172.20.4.10:80/api/playlist');
+  expect(lastLines(e)).toContain('"updated":214');
   term(e, 'accuse leglday_larry');
   expect(e.getState().flags.chooseEnding).toBe(true);
   expect(e.getState().jobPhase).toBe('exfil');

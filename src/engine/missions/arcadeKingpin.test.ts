@@ -9,7 +9,7 @@ const lastLines = (e: E, n = 30) => e.getState().terminal.slice(-n).map((l) => l
 
 function finishGym(e: E) {
   e.dispatch({ type: 'takeJob', id: 'neon-gym' });
-  for (const c of ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'cleanup', 'disconnect']) term(e, c);
+  for (const c of ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect']) term(e, c);
 }
 function start(): E {
   const e = createEngine();
@@ -42,6 +42,8 @@ describe('mission 2: arcade kingpin', () => {
     term(e, "grep KNG /var/log/leaderboard/admin-api.log | head -n 1 | awk '{print $6}' | cut -d= -f2 | base64 -d");
     expect(lastLines(e)).toContain('kev:arcadeking!');
     expect(lastLines(e)).toContain('[evidence] the auth header decodes');
+    term(e, 'sudo -i');
+    term(e, 'cat /root/flag.txt');
     const before = e.getState().xmr;
     term(e, 'accuse kev');
     const s = e.getState();
@@ -67,6 +69,17 @@ describe('mission 2: arcade kingpin', () => {
     term(e, 'accuse kev');
     expect(e.getState().jobPhase).not.toBe('paid');
     expect(lastLines(e)).toContain('without proof');
+  });
+
+  it('sqlmap finds the injectable scores parameter and dumps the source column', () => {
+    const e = start();
+    term(e, 'connect palace-office');
+    term(e, 'login carla Muncher4Life');
+    term(e, 'sqlmap -u "http://10.0.42.10:8080/api/scores?initials=KNG"');
+    expect(lastLines(e)).toContain('is vulnerable');
+    term(e, 'sqlmap -u "http://10.0.42.10:8080/api/scores?initials=KNG" --dump');
+    expect(lastLines(e)).toContain('admin-api');
+    expect(lastLines(e)).toContain('[evidence] every KNG row in the database came from source');
   });
 
   it('fail: blaming dmitri (the IP owner) blows the case', () => {

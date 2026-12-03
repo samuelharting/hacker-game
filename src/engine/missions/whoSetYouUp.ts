@@ -124,11 +124,36 @@ export const whoSetYouUp: Investigation = {
   hosts: (): Host[] => [
     {
       ip: '10.66.1.5', id: 'bdb', name: 'board-db', kind: 'server', access: 'login', user: 'mod_ro', pass: 'readonly42',
+      accounts: [{ user: 'mod_ro', pass: 'readonly42', groups: ['mods'], home: '/home/mod_ro', sudo: 'all' }],
+      ssh: { banner: 'undercity board :: read replica :: queries are logged' },
+      kernel: '6.1.0-18-amd64',
       ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 9.0' }, { port: '5432/tcp', service: 'postgresql', version: 'BoardDB 3 (read replica)' }],
       files: [{ name: 'README', body: 'read replica of the undercity board. queries are logged. -mods' }],
       tables: boardTables(),
+      flag: 'UNDERCITY{the_ip_is_not_the_person}',
+      suid: [{ path: '/usr/bin/pkexec', note: 'polkit 0.105-ish' }],
+      exploits: [{ id: 'CVE-2021-4034', title: 'polkit pkexec 0.105 - Local Privilege Escalation (PwnKit)', root: true }],
+      version: 'linux kernel 6.1',
       fs: { '/var/log/boarddb/query.log': { content: ['2026-11-14 02:58 leglday_larry: SELECT wallet FROM users WHERE handle = \'n0body\'', '2026-11-14 03:01 leglday_larry: (payment 4471 created)', '2026-11-15 22:00 mod_ro: (you, probably)'].join('\n') } },
       banner: 'undercity board :: read replica :: queries are logged',
+    },
+    {
+      ip: '172.20.4.10', id: 'screens', name: 'bus-screens', kind: 'server', access: 'login', user: 'busadmin', pass: FRAME_PW,
+      accounts: [{ user: 'busadmin', pass: FRAME_PW, groups: ['transit'], home: '/home/busadmin' }],
+      ssh: { banner: 'MetroTransit screen controller :: 214 stops online' },
+      ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 8.9p1' }, { port: '80/tcp', service: 'http', version: 'TransitScreens 4.2 (HTTP Basic)' }],
+      files: [{ name: 'README', body: 'controller for the city bus-stop screens. login is shared with the transit office.' }],
+      http: {
+        server: 'TransitScreens/4.2',
+        port: 80,
+        words: ['/api', '/api/playlist', '/api/health'],
+        routes: [
+          { method: 'GET', path: '/', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<h1>MetroTransit screens</h1><p>214 stops</p>' }) },
+          { method: 'GET', path: '/api/health', handle: () => ({ status: 200, headers: { 'Content-Type': 'application/json' }, body: '{"ok":true,"stops":214}' }) },
+          { method: 'POST', path: '/api/playlist', auth: 'basic', hidden: true, handle: (r) => ({ status: 200, headers: { 'Content-Type': 'application/json' }, body: `{"updated":214,"slide":"${r.form.slide ?? ''}"}` }) },
+        ],
+      },
+      banner: 'bus-screens :: 214 stops online :: who is n0body',
     },
   ],
   caseFiles,
@@ -137,6 +162,7 @@ export const whoSetYouUp: Investigation = {
     { id: 'capture', text: 'look at the upload itself in the capture' },
     { id: 'hash', text: 'crack the busadmin password hash' },
     { id: 'tip', text: 'find who paid for the anonymous tip' },
+    { id: 'root', text: 'escalate on the board replica and grab the flag' },
   ],
   clues: [
     { id: 'relay', note: 'the 02:11 login to your relay used a key labeled lawrence@legday-laptop, from 10.0.7.88: the neon gym guest wifi. not your key.', match: (e) => /lawrence@legday-laptop/.test(e.out) && /10\.0\.7\.88|authorized|patched/.test(e.out) },
@@ -158,7 +184,7 @@ export const whoSetYouUp: Investigation = {
     if (!found.has('capture')) return 'open the capture (pcap read cases/who-set-you-up/busstop.pcap) and follow the upload. look at the User-Agent.';
     if (!found.has('hash')) return 'hashid the busadmin hash from the dossier, then crack it against wordlists/board-handles.txt. rockyou already failed.';
     if (!found.has('tip')) return 'log into board-db and ask the payments table who paid the tipline. filter with WHERE, a full dump gets noticed.';
-    return 'that is the whole frame. one name keeps showing up. accuse <name>, then decide what you do with it.';
+    return 'that is the whole frame. if you want the proof yourself: ssh busadmin@172.20.4.10 with the cracked password and POST a slide. the replica is sudo-all for the flag. accuse <name>, then decide.';
   },
   winText: [
     'it was leglday_larry. R. Lawrence. your very first client.',

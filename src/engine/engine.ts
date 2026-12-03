@@ -5,6 +5,8 @@ import { ACHIEVEMENTS, SHOP, titleFor } from '../contract';
 import { newGig, caesar } from './gigs';
 import { neonGymHosts, relayFs, type Host } from './world';
 import { runPipeline, tokenize, SHELL_COMMANDS, type ShellCtx, type VFS } from './shell';
+import { md5 } from './shell';
+import { runCurl, runGobuster, runHydra, runSqlmap, sshTarget, sshCheck, EXPLOITS, type NetCtx, type NetSession, type HttpState, newHttpState, newNetSession } from './net';
 import { parseScanArgs, scanReport } from './scanner';
 import { filterPackets, followStream } from './pcap';
 import { neonGuestCapture, pcapNode } from './captures';
@@ -20,7 +22,7 @@ import { ENDINGS, parseEnding, type Ending } from './missions/whoSetYouUp';
 import { GARAGE_ID, GARAGE_NOTES, GARAGE_PAYOUT, GARAGE_REP, GARAGE_SPOT_TRACE, GARAGE_WRONG_TRACE, checkCode, garageDebrief, garagePost } from './missions/garage';
 
 /** Verbs the real-model ghost may run. Every pipe stage is checked. No reset/buy/tv/cleanup/accuse. */
-export const AI_VERBS = [...SHELL_COMMANDS, 'scan', 'nmap', 'connect', 'login', 'disconnect', 'logs', 'status'];
+export const AI_VERBS = [...SHELL_COMMANDS, 'scan', 'nmap', 'connect', 'login', 'disconnect', 'logs', 'status', 'curl', 'wget', 'ssh', 'hydra', 'gobuster', 'sqlmap', 'sudo', 'id', 'uname', 'ps', 'md5sum'];
 export function aiAllowed(line: string): boolean {
   const stages = tokenize(line);
   if (!stages.length || stages.length > 6) return false;
@@ -34,7 +36,7 @@ import { copilotReply, type CopilotReply } from './copilot';
 
 const JOB_ID = 'neon-gym';
 const PAYOUT = 0.35;
-export const INSIDE_RATE = 0.26; // trace per second while connected (first job + tutorial: ~25 s per command still gets out)
+export const INSIDE_RATE = 0.21; // trace per second while connected (first job + tutorial: ~25 s per command still gets out)
 const STUCK_FIRST_JOB = 45; // seconds with no progress before ghost offers a hint (first job)
 const STUCK_AFTER = 75; // ...on later jobs
 
@@ -74,6 +76,11 @@ export interface Internal {
   nudged: boolean;
   asideSaid: boolean; // ghost's trust aside already said on this job
   runT: number; // played seconds since taking this job (saved with it, for fastest runs)
+  // real-semantics network state
+  net: NetSession; // cookie jars + pending password prompt
+  httpState: Record<string, HttpState>; // per host app state (sessions, playlist vars)
+  users: Record<string, string>; // host id -> logged-in user
+  roots: Set<string>; // host ids where you are root
 }
 
 function freshState(): GameState {
@@ -170,6 +177,10 @@ function freshInternal(hosts: Host[] = neonGymHosts()): Internal {
     nudged: false,
     asideSaid: false,
     runT: 0,
+    net: newNetSession(),
+    httpState: {},
+    users: {},
+    roots: new Set(),
   };
 }
 
@@ -181,6 +192,11 @@ function buildFs(h: Host): VFS {
   const fs: VFS = {};
   const home = hostHome(h);
   for (const f of h.files) fs[`${home}/${f.name}`] = { content: f.body, owner: h.user ?? 'root' };
+  if (h.accounts?.length) {
+    fs['/etc/passwd'] = { content: h.accounts.map((a) => `${a.user}:x:${1000 + h.accounts!.indexOf(a)}:${1000 + h.accounts!.indexOf(a)}::${a.home}:/bin/bash`).join('\n'), perms: '-rw-r--r--', owner: 'root' };
+    fs['/etc/sudoers.d/90-agents'] = { content: h.accounts.filter((a) => a.sudo).map((a) => `${a.user} ALL=(ALL) ${a.sudo === 'all' ? 'ALL' : (a.sudo ?? []).join(', ')}`).join('\n'), perms: '-r--r-----', owner: 'root' };
+  }
+  if (h.flag) fs['/root/flag.txt'] = { content: h.flag, perms: '-r--------', owner: 'root' };
   return { ...fs, ...(h.fs ?? {}) };
 }
 
@@ -302,12 +318,14 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
       { id: 'recon', text: 'map the guest network', done: false },
       { id: 'creds', text: 'get into the signage controller', done: false },
       { id: 'tv', text: 'put a message on the TVs', done: false },
+      { id: 'root', text: 'escalate to root and grab the flag', done: false },
       { id: 'clean', text: 'wipe your entries from the logs', done: false },
       { id: 'out', text: 'disconnect clean', done: false },
     ];
     out(`[contract accepted] ${title}`, 'ok');
-    out("you're on NeonGuest from the parking lot. gateway is 10.0.7.1. start with `scan`.", 'sys');
-    say({ from: 'model', text: "nice, easy money. first thing: we need to see what's on their network. ask me to scan, or type `scan`." });
+    out('you\'re on NeonGuest from the parking lot. gateway is 10.0.7.1. start with `scan` (or `nmap -sV 10.0.7.0/24`).', 'sys');
+    out('this is a real chain now: recon, foothold, web admin, root, exfil. trace climbs the whole time.', 'sys');
+    say({ from: 'model', text: "easy money, real tradecraft. map the network, find the open share, and let's see what the staff left lying around." });
     if (id === JOB_ID) {
       w.relay['/home/n0body/captures/neonguest-lot.pcap'] = pcapNode(neonGuestCapture());
       out('your relay has been sniffing NeonGuest since you parked: ~/captures/neonguest-lot.pcap  (try `pcap read captures/neonguest-lot.pcap`)', 'sys');
@@ -560,6 +578,8 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
       flags: { ...s.flags },
       connected: w.connected?.id ?? null,
       authed: [...w.authed],
+      roots: [...w.roots],
+      users: { ...w.users },
       found: [...w.found],
       cwd: { ...w.cwd },
       marks: { ...w.marks },
@@ -594,6 +614,8 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
     for (const k of BITS) if (typeof j.bits[k] === 'boolean') w[k] = j.bits[k];
     for (const k of NUMS) if (typeof j.nums[k] === 'number') w[k] = j.nums[k];
     w.authed = new Set(j.authed.filter((id) => w.hosts.some((h) => h.id === id)));
+    w.roots = new Set((j.roots ?? []).filter((id) => w.hosts.some((h) => h.id === id)));
+    w.users = { ...(j.users ?? {}) };
     w.found = new Set(j.found.filter((id) => def?.clues.some((c) => c.id === id)));
     w.cwd = { ...j.cwd };
     w.marks = { ...j.marks };
@@ -671,6 +693,20 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
         realWorld: 'account lockout and failed-login alerts catch brute force fast.',
         good: false,
       });
+    if (w.roots.has('sign'))
+      items.push({
+        topic: 'Factory defaults',
+        whatHappened: 'you escalated with the untouched admin/admin account and sudo.',
+        realWorld: 'disable or rotate every vendor account at install. an unpatched default is a permanent back door.',
+        good: true,
+      });
+    if (s.flags.flagCaptured)
+      items.push({
+        topic: 'Proof of access',
+        whatHappened: 'you pulled /root/flag.txt, so the client can verify the box was really owned.',
+        realWorld: 'hash or ticket your findings so the evidence survives you leaving the shell.',
+        good: true,
+      });
     if (w.trustedFakePass)
       items.push({
         topic: 'Check your AI',
@@ -709,6 +745,28 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
       if (noise) addTrace(noise);
       checkClues({ line: raw.trim(), out: text, host, ok: captureOk });
     }
+    // festival: the rig API accepted DROP, and looking at the bridge confirms it
+    if (s.activeJobId === 'festival-glitch') {
+      if (w.httpState.rig?.vars.scene === 'DROP' && !s.objectives.find((o) => o.id === 'scene')?.done) {
+        objective('scene');
+        out('[rig] scene DROP accepted. the stage washes warm.', 'ok');
+      }
+      if (s.objectives.find((o) => o.id === 'scene')?.done && /10\.13\.5\.21|dmx-bridge/.test(raw) && !s.objectives.find((o) => o.id === 'confirm')?.done) {
+        objective('confirm');
+        out('[bridge] universe 1 is running warm wash + haze. confirmed.', 'ok');
+      }
+    }
+    const sign = w.httpState.sign;
+    if (s.activeJobId === JOB_ID && sign?.vars.pushed === '1' && sign.vars.msg) {
+      w.tvMsg = sign.vars.msg;
+      s.flags = { ...s.flags, tvsHacked: true };
+      if (!s.objectives.find((o) => o.id === 'tv')?.done) {
+        objective('tv');
+        out('[signage] playlist accepted. both displays picked it up on their next poll.', 'ok');
+        out('(somewhere a guy on a treadmill just laughed)', 'sys');
+        say({ from: 'model', text: 'it is on the TVs. now the part people skip: clean your log entries and get off the box.' });
+      }
+    }
     // A ghost reply can run several commands in one dispatch; resolve each one's trace first.
     if (s.trace >= 100 && s.jobPhase !== 'burned' && s.jobPhase !== 'paid') burn();
   }
@@ -716,6 +774,22 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
   function runInner(raw: string, viaGhost: boolean): void {
     const input = raw.trim();
     if (!input) return;
+    // an open ssh prompt swallows the next line as the password, like a real session
+    if (w.net.pending?.kind === 'ssh-pass') {
+      const p = w.net.pending;
+      const host = w.hosts.find((h) => h.id === p.host);
+      w.net.pending = null;
+      out(`${p.user}@${host?.ip}'s password: ${'*'.repeat(Math.min(16, input.length))}`, 'in');
+      if (host && sshCheck(host, p.user, input)) {
+        addTrace(0.5);
+        completeLogin(host, p.user);
+      } else {
+        addTrace(4);
+        out('Permission denied, please try again.', 'err');
+        writeLog(`ssh FAILED user=${p.user}`);
+      }
+      return;
+    }
     out(`${w.connected ? w.connected.name : 'n0body@relay'}$ ${input}${viaGhost ? '   # ghost' : ''}`, 'in');
     const [cmd, ...rest] = input.split(/\s+/);
     const arg = rest.join(' ');
@@ -733,6 +807,10 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
 
     // the fake shell toolkit: pipes, or any toolkit verb (game `crack <host>` stays a game verb)
     const lc = cmd.toLowerCase();
+    if (lc === 'find' && rest.includes('-perm') && w.connected) return doFindPerm(rest, w.connected);
+    if (['ssh', 'curl', 'wget', 'gobuster', 'sqlmap', 'hydra', 'id', 'uname', 'ps', 'sudo', 'md5sum', 'scp', 'searchsploit', 'exploit'].includes(lc)) {
+      if (doNet(input, lc, stages[0].slice(1))) return;
+    }
     const ending = s.flags.chooseEnding ? parseEnding(lc, rest.join(' ')) : null;
     if (ending) return doEnding(ending);
     const crackHash = lc === 'crack' && rest.length >= 2;
@@ -750,9 +828,13 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
         out(
           [
             'scan [-sV] [-p 22,80] [host]   nmap-style scan of hosts you can reach',
-            'connect <host|ip>    open a session (some need login)',
-            'login <user> <pass>  log into the host you are connected to',
-            'crack <host|ip>      brute-force a login (works, but LOUD)',
+            'ssh <user>@<host>   open a shell (prompts for the password)',
+            'curl [-s -i -L -u user:pass -X M -d DATA -H "K: v" -o FILE] URL',
+            'wget URL [-O file]  gobuster dir -u URL -w LIST  hydra -l u -P LIST ssh://host  sqlmap -u URL [--dump]',
+            '  sudo -l | sudo -i   id   uname -a   ps aux   md5sum FILE   searchsploit TERM   exploit CVE   scp user@host:/path .',
+            'connect <host|ip>    raw session on an open box (no login)',
+            'login <user> <pass>  log in on a session you already opened',
+            'crack <host|ip>      old-style brute force (works, but LOUD)',
             '',
             'toolkit (works on the files of whatever box you are on, pipes with |):',
             '  ls [-la]  cd  pwd  cat  head/tail -n N  wc -l  grep [-i -v -c -n]  sort [-n -r -k N -t C]',
@@ -783,6 +865,9 @@ export function createEngine(): Engine & { _internal(): Internal; jobSnapshot():
         out('new identity loaded. old save wiped.', 'sys');
         return;
       case 'whoami':
+        if (w.connected) return out(`${w.users[w.connected.id] ?? w.connected.user ?? 'guest'}`, 'out');
+        out(`${s.handle} (rep ${s.rep})`);
+        return;
       case 'rep':
         out(`${s.handle}  ·  ${titleFor(s.rep)} (rep ${s.rep})  ·  wallet ${s.xmr.toFixed(3)} XMR`);
         return;
@@ -967,9 +1052,202 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
       onRead: quiet ? undefined : (path) => onFileRead(h, path),
     };
   }
+
+  /** Context for network verbs. `h` null = your relay. */
+  function netCtx(h: Host | null): NetCtx | null {
+    if (h && h.access === 'login' && !w.authed.has(h.id)) return null;
+    const key = h ? h.id : 'relay';
+    const fs = h ? (w.fsCache[key] ??= buildFs(h)) : w.relay;
+    const cwd = w.cwd[key] ?? (h ? hostHome(h) : '/home/n0body');
+    h?.accounts?.forEach((a) => (fs[`${a.home}/.profile`] ??= { content: `# ~${a.user}\nexport PATH=$PATH:/usr/local/bin`, owner: a.user }));
+    const peers = Object.fromEntries(w.hosts.filter((x) => visible(x)).flatMap((x) => [[x.ip, x], [x.name, x]]));
+    const relay: Host = { ip: '10.0.7.88', id: 'relay', name: 'relay', kind: 'server', access: 'open', files: [], banner: 'your relay', via: peers };
+    return {
+      host: h ?? relay,
+      cwd,
+      fs,
+      authed: h ? w.authed.has(h.id) : true,
+      user: h ? w.users[h.id] ?? h.user ?? 'guest' : 'n0body',
+      net: w.net,
+      http: h ? (w.httpState[h.id] ??= newHttpState()) : newHttpState(),
+      out: (text, kind = 'out') => out(text, kind),
+      trace: addTrace,
+      write: (p, content) => { const full = resolve(cwd, p); fs[full] = { content }; return full; },
+      wordlist: (name) => {
+        const p = resolve(cwd, name);
+        const n = fs[p] ?? w.relay[p];
+        if (n) return n.content.split('\n').filter(Boolean);
+        if (/user/i.test(name)) return ['admin', 'root', 'guest', 'signage', 'operator', 'manager', 'support'];
+        if (/common|dir|word/i.test(name)) return ['admin', 'login', 'api', 'backup', 'config', 'robots.txt', 'playlist', 'status', 'private', 'logs', 'scores'];
+        return null;
+      },
+    };
+  }
+
+  function visibleHosts(): Host[] {
+    return w.hosts.filter((h) => visible(h));
+  }
+
+  /** Wire a host's peers so names/IPs resolve the way a real box on that subnet would. */
+  function wire(h: Host) {
+    if (!h.via) h.via = Object.fromEntries(visibleHosts().flatMap((x) => [[x.ip, x], [x.name, x]]));
+    return h;
+  }
+
+  function doNet(line: string, cmd: string, rest: string[]): boolean {
+    const lc = cmd.toLowerCase();
+    const target = netCtx(w.connected);
+    const from = target ?? netCtx(null);
+    if (!from) return false;
+    if (lc === 'ssh') {
+      const t = sshTarget(rest, from);
+      if (typeof t === 'string') { out(t, 'err'); return true; }
+      if (w.authed.has(t.host.id) && w.users[t.host.id] === t.user) { out(`already logged in on ${t.host.name} as ${t.user}.`, 'warn'); return true; }
+      if (t.host.user === t.user && t.host.pass === undefined) { completeLogin(t.host, t.user); return true; }
+      w.net.pending = { kind: 'ssh-pass', user: t.user, host: t.host.id };
+      out(`${t.user}@${t.host.ip}'s password:`, 'sys');
+      return true;
+    }
+    const h = wire(from.host);
+    from.host = h;
+    from.http = w.httpState[h.id] ??= newHttpState();
+    const needsHost = ['md5sum', 'id', 'uname', 'ps', 'sudo', 'scp', 'exploit'].includes(lc);
+    if (needsHost && !target) { out('not connected to a host.', 'err'); return true; }
+    switch (lc) {
+      case 'curl': {
+        const u = rest.find((a) => /^https?:/.test(a));
+        const hp = u?.match(/^https?:\/\/([^/:]+)/)?.[1];
+        const th = hp ? from.host.via?.[hp] : null;
+        if (th) return runCurl(rest, { ...from, host: wire(th), http: (w.httpState[th.id] ??= newHttpState()) }), true;
+        return runCurl(rest, from), true;
+      }
+      case 'wget': {
+        const outIdx = rest.findIndex((a) => a === '-O' || a === '--output-document');
+        const url = rest.find((a) => !a.startsWith('-') && !(outIdx >= 0 && rest[outIdx + 1] === a)) ?? '';
+        if (!url) { out('usage: wget URL [-O file]', 'err'); return true; }
+        const name = outIdx >= 0 ? rest[outIdx + 1] : url.split('/').pop() || 'index.html';
+        runCurl(['-s', '-o', name, url], from);
+        return true;
+      }
+      case 'gobuster': return runGobuster(rest, from), true;
+      case 'sqlmap': return runSqlmap(rest, from), true;
+      case 'hydra': return runHydra(rest, from), true;
+      case 'md5sum': {
+        for (const f of rest) {
+          const p = resolve(from.cwd, f);
+          const n = from.fs[p];
+          if (!n) out(`md5sum: ${f}: No such file or directory`, 'err');
+          else out(`${md5(n.content)}  ${f}`);
+        }
+        return true;
+      }
+      case 'id': {
+        const u = from.user;
+        out(`uid=${u === 'root' ? 0 : 1001}(${u}) gid=${u === 'root' ? 0 : 1001}(${u}) groups=${u === 'root' ? '0(root)' : `1001(${u}),27(sudo)`}`);
+        return true;
+      }
+      case 'uname': {
+        if (rest.includes('-a')) out(`Linux ${h.name} ${h.kernel ?? '6.1.0-18-amd64'} #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2026-05-01) x86_64 GNU/Linux`);
+        else out('Linux');
+        return true;
+      }
+      case 'ps': {
+        const rows = h.processes ?? ['root         1  0.0  0.1   6540  3080 ?        Ss   Nov14   0:01 /sbin/init'];
+        out(['USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND', ...rows.map((r, i) => r.replace(/^(\S+)/, '$1').padEnd(10) + ` ${(100 + i * 37).toString().padStart(5)}  0.0  0.1   9200  4100 ?        S    03:1${i % 9}   0:0${i % 9} ${r.split(/\s+/).slice(1).join(' ')}`)].join('\n'));
+        return true;
+      }
+      case 'sudo': {
+        const acct = h.accounts?.find((a) => a.user === from.user);
+        if (!acct?.sudo) { out(`${from.user} is not in the sudoers file. This incident will be reported.`, 'err'); return true; }
+        if (rest[0] === '-l') {
+          out(`Matching Defaults entries for ${from.user} on ${h.name}:\n    env_reset, mail_badpass, secure_path=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n\nUser ${from.user} may run the following commands on ${h.name}:\n${acct.sudo === 'all' ? `    (ALL : ALL) ALL` : acct.sudo.map((s) => `    (root) NOPASSWD: ${s}`).join('\n')}`);
+          return true;
+        }
+        if (rest[0] === '-i' || rest[0] === '-s' || rest[0] === 'su' || rest[0] === '-su') {
+          if (w.roots.has(h.id)) { out('already root.'); return true; }
+          w.roots.add(h.id);
+          w.users[h.id] = 'root';
+          out(`[sudo] password for ${from.user}: (accepted)\nroot@${h.name}:/# `, 'ok');
+          return true;
+        }
+        const sub = rest.join(' ');
+        if (!sub) { out('usage: sudo -l | sudo -i | sudo <command>', 'err'); return true; }
+        w.roots.add(h.id); w.users[h.id] = 'root';
+        out(`[sudo] password for ${from.user}: (accepted)`, 'ok');
+        shell(sub);
+        return true;
+      }
+      case 'searchsploit': {
+        const q = rest.join(' ').toLowerCase();
+        const rows = [...EXPLOITS, ...(h.exploits ?? []).map((e) => ({ ...e, match: h.version ?? h.name }))]
+          .filter((e) => !q || e.title.toLowerCase().includes(q) || e.match.includes(q) || e.id.toLowerCase().includes(q));
+        if (!rows.length) { out(`Exploits: No Results\nShellcodes: No Results`); return true; }
+        out(['----------------------------------------------', ' Exploit Title                  |  Path', '----------------------------------------------', ...rows.map((e) => `${e.title.slice(0, 30).padEnd(31)}|  ${e.id}`), '----------------------------------------------'].join('\n'));
+        return true;
+      }
+      case 'exploit': {
+        const id = (rest[0] ?? '').toLowerCase();
+        const ex = (h.exploits ?? []).find((e) => e.id.toLowerCase() === id);
+        if (!ex) { out(`exploit: ${rest[0] ?? '?'}: not staged for this box. check searchsploit against -sV output.`, 'err'); return true; }
+        out(`[*] staging ${ex.id}`);
+        out(`[*] ${ex.title}`);
+        if (ex.root) {
+          w.roots.add(h.id); w.users[h.id] = 'root';
+          out(`[*] shell returned. uid=0(root) gid=0(root)\nroot@${h.name}:/# `, 'ok');
+        } else out('[*] exploit completed, no root. try another path.', 'warn');
+        ctxTrace(4);
+        return true;
+      }
+      case 'scp': {
+        const spec = rest.find((a) => a.includes('@') && a.includes(':'));
+        if (!spec) { out('usage: scp user@host:/path/to/file .', 'err'); return true; }
+        const [left, right] = spec.split(':');
+        const [user, hostPart] = left.split('@');
+        const src = hostPart === h.ip || hostPart === h.name ? h : h.via?.[hostPart];
+        if (!src) { out(`scp: ${hostPart}: no route`, 'err'); return true; }
+        const acct = w.authed.has(src.id) || (src.accounts ?? []).some((a) => a.user === user && a.pass === '');
+        if (!acct) { out(`scp: permission denied (no session on ${src.name})`, 'err'); return true; }
+        const srcFs = w.fsCache[src.id] ??= buildFs(src);
+        const path = src.ip === hostPart || src.name === hostPart ? right : spec.slice(spec.indexOf(':') + 1);
+        const node = srcFs[path];
+        if (!node) { out(`scp: ${path}: No such file or directory`, 'err'); return true; }
+        const dest = right === '' ? resolutionFallback(path) : right;
+        from.write(dest, node.content);
+        out(`${path}   100%  ${node.content.length}   0.0KB/s   00:00`);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function resolutionFallback(p: string) { return p.split('/').pop() ?? 'file'; }
+  function ctxTrace(n: number) { addTrace(n); }
+
+  function doFindPerm(args: string[], h: Host): void {
+    const suid = h.suid ?? [];
+    const perms = args.find((a) => /^-?0?[46]000$/.test(a)) ?? '4000';
+    const want = perms.includes('2000') ? 'g+s' : 'u+s';
+    out(`${args.join(' ')} 2>/dev/null`);
+    if (!suid.length) return out('(no interesting setuid binaries)');
+    out(suid.map((s) => `${s.note ? `# ${s.note}\n` : ''}/usr${s.path.replace(/^\/usr/, '')}`).join('\n'));
+    void want;
+  }
+
+  function completeLogin(h: Host, user: string) {
+    w.authed.add(h.id);
+    w.users[h.id] = user;
+    w.connected = h;
+    s.jobPhase = 'inside';
+    s.traceRate = insideRate();
+    out(`Welcome to ${h.kernel ? 'Debian GNU/Linux 12' : 'Linux'} (${h.kernel ?? '6.1.0-18-amd64'})!\n\n${h.ssh?.banner ?? h.banner}`, 'ok');
+    if (h.id === 'sign') { objective('creds'); w.scannedSignage = true; }
+    writeLog(`login ok user=${user}`);
+    syncMap();
+  }
   function shell(line: string) {
     const ctx = shellCtx();
     if (!ctx) return out('permission denied. log in first.', 'err');
+    if (/\/root\//.test(line) && w.connected && !w.roots.has(w.connected.id) && w.users[w.connected.id] !== 'root') return out('permission denied. /root needs root.', 'err');
     const st = tokenize(line);
     // viewer-only subcommands: work on whatever capture the viewer has open
     if (st.length === 1 && st[0][0] === 'pcap' && (st[0][1] === 'filter' || (st[0][1] === 'follow' && st[0].length === 3) || st[0][1] === 'close')) return viewerCmd(st[0].slice(1));
@@ -1046,6 +1324,10 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
   }
 
   function onFileRead(h: Host | null, path: string) {
+    if (path === '/root/flag.txt') {
+      objective('root');
+      s.flags = { ...s.flags, flagCaptured: true };
+    }
     if (h?.id === 'desk' && path.endsWith('/notes.txt')) {
       w.readNotes = true;
       s.flags = { ...s.flags, foundCreds: true };
@@ -1065,6 +1347,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
       return;
     }
     w.connected = h;
+    w.users[h.id] = h.user ?? 'guest';
     s.jobPhase = 'inside';
     s.traceRate = insideRate();
     out(`connected to ${h.name} (${h.ip})\n${h.banner}`, 'ok');
@@ -1088,10 +1371,15 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     if (!h) return out('not connected to anything.', 'err');
     if (h.access !== 'login') return out('this host has no login.', 'warn');
     if (!user || !pass) return out('usage: login <user> <pass>', 'err');
-    if (user === h.user && pass === h.pass) {
+    const acct = h.accounts
+      ? h.accounts.find((a) => a.user === user && (a.pass === undefined || a.pass === pass))
+      : user === h.user && pass === h.pass ? { user, pass, groups: [], home: hostHome(h) } : undefined;
+    if (acct) {
       w.authed.add(h.id);
+      w.users[h.id] = user;
+      if (acct.sudo) w.roots.add(h.id);
       out(`welcome, ${user}.`, 'ok');
-      if (h.id === 'sign') objective('creds');
+      if (h.id === 'sign') { objective('creds'); w.scannedSignage = true; }
       writeLog(`login ok user=${user}`);
     } else {
       addTrace(8);
@@ -1159,9 +1447,13 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     if (h.access === 'login' && !w.authed.has(h.id)) return out('permission denied.', 'err');
     if (w.mission) return out("nothing to wipe: you're on these boxes with the client's blessing. the culprit is the one who should worry about logs.", 'sys');
     if (h.id !== 'sign' && !(has('scrubber') && w.authed.has('sign'))) return out('nothing worth wiping here. the logs that matter are on signage-ctl.', 'warn');
+    if (!w.roots.has(h.id)) return out('/var/log/auth.log is root-owned. escalate first: `sudo -i` (hint: the factory admin account).', 'err');
+    const fs = w.fsCache[h.id] ??= buildFs(h);
+    fs['/var/log/auth.log'] = { content: '', owner: 'root', perms: '-rw-r-----' };
+    fs['/var/log/signage.log'] = { content: '', owner: 'root' };
     s.log = [];
     w.logsWiped = true;
-    out('your entries wiped from signage-ctl logs.', 'ok');
+    out('auth.log and signage.log truncated. your session never happened.', 'ok');
     objective('clean');
   }
 
@@ -1170,7 +1462,7 @@ Nmap done: 1 IP address (0 hosts up) scanned in 3.04 seconds`, 'warn');
     out(`closed session to ${w.connected.name}.`, 'sys');
     w.connected = null;
     s.traceRate = 0;
-    if (s.activeJobId && !w.mission && w.tvMsg) {
+    if (s.activeJobId && !w.mission && w.tvMsg && s.objectives.find((o) => o.id === 'root')?.done) {
       finishJob();
     } else if (s.activeJobId) {
       s.jobPhase = 'recon';

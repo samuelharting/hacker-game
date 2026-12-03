@@ -83,6 +83,8 @@ export const deadAir: Investigation = {
       ip: ENC, id: 'enc', name: 'kzap-encoder', kind: 'server', access: 'login', user: 'static', pass: 'NightOwl99',
       ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 8.4' }, { port: '8000/tcp', service: 'http', version: 'StreamCast 2.4 (source: Basic auth, no TLS)' }],
       files: [{ name: 'README', body: 'encoder box. if the stream is down: unplug it, count to ten, plug it in. -chuck' }],
+      flag: 'UNDERCITY{shared_logins_never_die}',
+      suid: [{ path: '/usr/bin/find', note: 'now the source password is right there too' }],
       fs: {
         '/var/log/streamcast/ingest.log': { content: [
           '2026-11-14 23:00:02 source connected /live from 10.99.1.30 user=source agent=StudioA-Encoder/2.2',
@@ -92,12 +94,26 @@ export const deadAir: Investigation = {
         ].join('\n') },
         '/etc/streamcast/streamcast.conf': { content: ['mount = /live', 'source-auth = basic', 'source-password = (see vault)   # chuck 2025: "we should rotate this"', 'allowed-sources = any         # TODO restrict to studio-a', 'tls = off'].join('\n') },
       },
+      http: {
+        server: 'StreamCast/2.4',
+        port: 8000,
+        words: ['/live', '/status'],
+        routes: [
+          { method: 'GET', path: '/live', handle: () => ({ status: 200, headers: { 'Content-Type': 'audio/mpeg', 'icy-name': 'KZAP 99.1' }, body: '[mp3 frames — currently: static_after_dark]' }) },
+          { method: 'POST', path: '/live', auth: 'basic', hidden: true, handle: (r) => ({ status: 200, headers: { 'Content-Type': 'text/plain', 'icy-name': r.headers['Icy-Name'] ?? 'unknown encoder' }, body: `SOURCE accepted. you are on air as "${r.headers['Icy-Name'] ?? 'unknown'}".` }) },
+          { method: 'GET', path: '/status', handle: () => ({ status: 200, headers: { 'Content-Type': 'text/plain' }, body: 'mount /live: up\nsource-auth: basic\nallowed-sources: any' }) },
+        ],
+      },
       banner: 'StreamCast encoder :: on air light is ON',
     },
     {
       ip: '10.99.1.20', id: 'auto', name: 'kzap-automation', kind: 'server', access: 'login', user: 'static', pass: 'NightOwl99', connectTrace: 4,
       ports: [{ port: '22/tcp', service: 'ssh', version: 'OpenSSH 8.4 (shared ops logins)' }, { port: '5900/tcp', service: 'vnc', version: 'PlayoutDesk VNC' }],
       files: [{ name: 'motd.txt', body: 'playout automation. shared login for all ops. yes, all of them. yes, still.' }],
+      flag: 'UNDERCITY{hex_is_not_encryption}',
+      suid: [{ path: '/usr/bin/find', note: 'find . -exec /bin/sh -p \\; -quit' }],
+      exploits: [{ id: 'CVE-2024-6387', title: 'OpenSSH 8.5p1 < 9.8p1 - regreSSHion RCE', root: true }],
+      version: 'openssh 8.4',
       fs: {
         '/srv/playout/backup/streamcast.conf.bak': { content: ['# backup before upgrade -chuck 2026-10-02', 'mount = /live', `source-password-hex = ${SOURCE_HEX}`, 'allowed-sources = any'].join('\n'), perms: '-rw-r--r--', owner: 'chuck' },
         '/srv/playout/backup/CHANGES.txt': { content: ['2026-10-02 chuck: backed up encoder config before upgrade (hex so nobody reads it lol)', '2026-10-31 owner: ivy is done. somebody remove her logins.', '2026-11-01 chuck: will do monday', '2026-11-08 chuck: (it was not monday)'].join('\n') },
@@ -119,6 +135,7 @@ export const deadAir: Investigation = {
     { id: 'rogue', text: 'find the rogue stream source in the capture' },
     { id: 'leak', text: 'find where the stream key leaked from' },
     { id: 'login', text: 'tie the hijack to a login' },
+    { id: 'root', text: 'escalate on the automation box and grab the flag' },
   ],
   clues: [
     { id: 'rogue', note: 'at 00:00:01 a second SOURCE connects to /live from 10.99.1.77 (studio-b-pc) as "Polka Uprising", with the real station password.', match: (e) => /SOURCE \/live/.test(e.out) && /Polka Uprising/.test(e.out) && /ice-name|Authorization/.test(e.out) },
@@ -138,7 +155,7 @@ export const deadAir: Investigation = {
     if (!found.has('rogue')) return 'open the capture (pcap read cases/dead-air/midnight.pcap). two different machines send SOURCE /live. follow the one that is not studio-a.';
     if (!found.has('leak')) return 'the hijacker had the real password. where would it leak? chuck "backed up" the config on kzap-automation. find it, then decode what is in it (xxd -r -p).';
     if (!found.has('login')) return 'who was on kzap-automation right before midnight? the auth log knows. grep it for 10.99.1.77 instead of dumping it.';
-    return 'you have the stream, the leak and the login. careful: the person who leaked the key is not always the one who used it. accuse <name>.';
+    return 'you have the stream, the leak and the login. the boxes are yours if you want proof: once you find the key, POST /live on 10.99.1.10:8000 with it and put yourself on air. then accuse <name>. the automation box has a SUID find for root.';
   },
   winText: [
     'dj_static: IT WAS IVY. she admitted it on air, live, during my show. she said "polka is the people\'s music". the phones lit up.',

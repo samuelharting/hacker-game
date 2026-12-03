@@ -2,18 +2,21 @@
 
 Every mission is a fictional story job solved with **technical CTF-style puzzles** (TryHackMe/picoCTF level) run on in-memory game data with a fake shell toolkit. Targets are cartoon villains or harmless pranks. Every debrief ends with a short real-world lesson for defenders.
 
+## Mission style: real-semantics hacking (2026-12-03)
+Commands speak to simulated services the way the real tools do, and every mission is an actual chain: recon -> foothold -> exploit -> privilege escalation -> objective -> cleanup. HTTP apps have real routes, status codes, auth and SQLi; SSH has password prompts and accounts; `nmap`, `hydra`, `gobuster`, `sqlmap`, `curl`, `sudo`, SUID and `searchsploit`/`exploit` compute from host state. Each login host hides a `/root/flag.txt` the player must exfiltrate. Infrastructure is still fictional and in-memory: no Docker, no real network.
+
 ## Mission style: investigations (2026-11-15 night redesign)
 After the gym job, missions are **investigations**. The client is the owner or the victim of a system, and the player digs through evidence with the real toolkit (grep, sort, uniq, sql, pcap, hashid, base64), with ghost as the AI copilot doing triage. This is how AI really gets used in security work (SOC triage, forensics, threat hunting). The underground vibe stays: the board, XMR payouts, the rival watching, and trace = the culprit noticing you digging.
 
 | # | Contract | Client | Investigation | Lesson |
 |---|----------|--------|---------------|--------|
 | 1 | Neon Gym TVs (done) | leglday_larry | (original job, unchanged) | default passwords, guest isolation, logging |
-| 2 | Arcade Kingpin (built) | coin_op_carla (owner) | grep/sort/uniq on score logs, `sql` on the scores table to find impossible rows, then name the culprit | audit logs, data integrity |
-| 3 | MoonDaddy (built) | the_undercity_mods | OSINT across fake profiles, base64 in a bio, `hashid` on a leaked hash to link the accounts, then write up the evidence | phishing red flags, verification |
-| 4 | Dead Air (built) | dj_static (station) | `pcap read`/`follow` to find the rogue stream source, then trace it to a config with a decoded key | secrets in configs, change control |
-| 5 | Festival Glitch: the light rig glitches before the drop | glowstick_gang (crew) | `find`/`strings` across controller files to spot the misconfigured unit and the default creds left on it, before showtime | default creds on stage/OT gear |
+| 2 | Arcade Kingpin (built) | coin_op_carla (owner) | score-log analysis, `gobuster` the admin API, SQLi the scores endpoint, decode the Basic token from `/debug`, root via sudo | audit logs, data integrity, Basic auth |
+| 3 | MoonDaddy (built) | the_undercity_mods | OSINT on the public forum, base64 bio, panel login + SQLi'd user search, hash match, wallet trace, root on the panel box | phishing red flags, password reuse |
+| 4 | Dead Air (built) | dj_static (station) | `pcap read`/`follow` to the rogue SOURCE, decode the hex config backup, auth-log attribution, then prove it by POSTing to the live stream with the leaked key, root via exploit | secrets in configs, change control |
+| 5 | Festival Glitch: the light rig glitches before the drop (built) | glowstick_gang (crew) | `gobuster` the rig panel, default admin/admin, push the DROP scene, confirm on the DMX bridge, root via default ssh, grab the flag | default creds on stage/OT gear |
 | 6 | Parking Garage (on-site 3D, built) | late_night_lena | deduce the keypad code from clues and avoid the guard's flashlight | physical security |
-| 7 | Who Set You Up (finale, built) | you | investigate your own case: logs, captures, hashes and DB records across every earlier job, leading to the client who framed you. Endings: Expose / Go dark / Flip | incident response |
+| 7 | Who Set You Up (finale, built) | you | your own case: relay key, capture, hash and payment trail, then re-run the bus-screen upload yourself with the cracked creds, root the replica. Endings: Expose / Go dark / Flip | incident response |
 
 Parked for later: break-in style jobs and the prompt-injection job.
 

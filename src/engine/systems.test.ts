@@ -7,7 +7,7 @@ const term = (e: ReturnType<typeof createEngine>, input: string) => e.dispatch({
 
 function finishGymQuiet(e: ReturnType<typeof createEngine>) {
   e.dispatch({ type: 'takeJob', id: 'neon-gym' });
-  for (const c of ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'cleanup', 'disconnect']) term(e, c);
+  for (const c of ['scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "hi"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect']) term(e, c);
 }
 
 describe('caesar side gigs', () => {

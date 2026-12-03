@@ -14,6 +14,9 @@ describe('neon gym job', () => {
     term(e, 'connect signage-ctl');
     term(e, 'login signage Pump1tUp!');
     term(e, 'tv set "hello 6pm crowd"');
+    term(e, 'login admin admin');
+    term(e, 'sudo -i');
+    term(e, 'cat /root/flag.txt');
     term(e, 'cleanup');
     term(e, 'disconnect');
     const s = e.getState();
@@ -31,6 +34,9 @@ describe('neon gym job', () => {
     chat(e, 'check the front desk files for creds');
     chat(e, 'log into the signage box');
     chat(e, 'put "LEG DAY IS MANDATORY" on the tvs');
+    term(e, 'login admin admin');
+    term(e, 'sudo -i');
+    term(e, 'cat /root/flag.txt');
     chat(e, 'wipe our logs');
     chat(e, 'disconnect');
     const s = e.getState();
@@ -68,6 +74,9 @@ describe('neon gym job', () => {
     term(e, 'scan');
     chat(e, 'log into the signage box');
     term(e, 'tv set "on site"');
+    term(e, 'login admin admin');
+    term(e, 'sudo -i');
+    term(e, 'cat /root/flag.txt');
     term(e, 'cleanup');
     term(e, 'disconnect');
     const s = e.getState();

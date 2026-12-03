@@ -23,7 +23,7 @@ describe('full campaign', () => {
     expect(e.getState().forum.filter((p) => p.status === 'open').map((p) => p.id)).toEqual(['neon-gym']);
 
     take(e, 'neon-gym');
-    term(e, 'scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "pay your dues"', 'cleanup', 'disconnect');
+    term(e, 'scan', 'connect 10.0.7.12', 'cat notes.txt', 'connect signage-ctl', 'login signage Pump1tUp!', 'tv set "pay your dues"', 'login admin admin', 'sudo -i', 'cat /root/flag.txt', 'cleanup', 'disconnect');
     paid(e);
 
     take(e, 'arcade-kingpin');
@@ -31,14 +31,18 @@ describe('full campaign', () => {
     paid(e);
 
     take(e, 'moondaddy');
-    term(e, 'cd cases/moondaddy', `echo ${BIO_B64} | base64 -d`, `grep ${SCAM_WALLET} profiles.txt`, 'connect undercity-mod', 'login modbot BanHammer!', `sql "SELECT handle, last_ip FROM users WHERE pw_hash = '${SHARED_HASH}'"`, 'disconnect', `crack ${SHARED_HASH} crypto-words.txt`, 'accuse grandpa_gains');
+    term(e, 'cd cases/moondaddy', `echo ${BIO_B64} | base64 -d`, `grep ${SCAM_WALLET} profiles.txt`, 'connect undercity-mod', 'login modbot BanHammer!', `sql "SELECT handle, last_ip FROM users WHERE pw_hash = '${SHARED_HASH}'"`, 'sudo -i', 'cat /root/flag.txt', 'disconnect', `crack ${SHARED_HASH} crypto-words.txt`, 'accuse grandpa_gains');
     paid(e);
 
     take(e, 'dead-air');
     term(e, 'pcap read cases/dead-air/midnight.pcap');
     const rogue = e.getState().pcap!.packets.find((p) => /Polka Uprising/.test(p.info) && /SOURCE/.test(p.info))!;
     e.dispatch({ type: 'pcap', op: 'follow', value: rogue.stream });
-    term(e, `echo ${SOURCE_AUTH} | base64 -d`, 'connect kzap-automation', 'login static NightOwl99', 'grep hex /srv/playout/backup/streamcast.conf.bak | cut -d= -f2 | xxd -r -p', 'grep 10.99.1.77 /var/log/auth.log', 'accuse ivy');
+    term(e, `echo ${SOURCE_AUTH} | base64 -d`, 'connect kzap-automation', 'login static NightOwl99', 'grep hex /srv/playout/backup/streamcast.conf.bak | cut -d= -f2 | xxd -r -p', 'grep 10.99.1.77 /var/log/auth.log', 'exploit CVE-2024-6387', 'cat /root/flag.txt', 'accuse ivy');
+    paid(e);
+
+    take(e, 'festival-glitch');
+    term(e, 'scan', 'gobuster dir -u http://10.13.5.20:8080/ -w wordlists/common.txt', 'curl -s -u admin:admin http://10.13.5.20:8080/admin', 'curl -s -u admin:admin -d "scene=DROP" http://10.13.5.20:8080/api/scene', 'curl -s http://10.13.5.21/', 'ssh root@10.13.5.20', 'root', 'cat /root/flag.txt', 'accuse paul');
     paid(e);
 
     take(e, 'parking-garage');
@@ -52,7 +56,7 @@ describe('full campaign', () => {
     term(e, 'grep legday cases/who-set-you-up/relay-auth.log', 'pcap read cases/who-set-you-up/busstop.pcap');
     const up = e.getState().pcap!.packets.find((p) => /playlist/.test(p.info))!;
     e.dispatch({ type: 'pcap', op: 'follow', value: up.stream });
-    term(e, `crack ${FRAME_HASH} wordlists/board-handles.txt`, 'connect board-db', 'login mod_ro readonly42', `sql "SELECT * FROM payments WHERE to_handle = 'task_force_tipline'"`, 'accuse leglday_larry', 'expose');
+    term(e, `crack ${FRAME_HASH} wordlists/board-handles.txt`, 'connect board-db', 'login mod_ro readonly42', `sql "SELECT * FROM payments WHERE to_handle = 'task_force_tipline'"`, 'sudo -i', 'cat /root/flag.txt', 'accuse leglday_larry', 'expose');
     const s = e.getState();
     expect(s.ending).toBe('expose');
     paid(e);

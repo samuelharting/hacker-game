@@ -198,6 +198,8 @@ export interface JobSave {
   flags: Record<string, boolean>;
   connected: string | null; // host id
   authed: string[];
+  roots?: string[]; // host ids where you are root (absent in older saves)
+  users?: Record<string, string>; // host id -> logged-in user
   found: string[];
   cwd: Record<string, string>;
   marks: Record<string, string>; // verdict cases: item id -> verdict
