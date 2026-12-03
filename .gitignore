@@ -3,3 +3,5 @@ dist
 .playwright-cli
 output
 .env
+
+.vercel
